@@ -1,40 +1,112 @@
 # Evaluation automatique de dictée pour des élèves de primaire.
-
+ 
 Ce projet est la continuation d'un projet existant fait par 
 (Il faut préciser en quoi je me base sur le projet deja existant, demander conseils)
-
+ 
 Ce projet est, comme son prédécesseur, une collaboration **DEPP x SSP Lab (Insee)** destiné à tester des méthodes de correction automatiques en particulier, ici, sur la correction de l'évaluation nationale "Repères" pour des élèves de primaire. En particulier, nous traiterons ici dans un premier temps la correction de la dictée.
-
+ 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-
+ 
 Les conventions et les décisions du projet précédent ont été conservées.
 > **Documentation** — contexte, décisions méthodologiques et conventions :
 > [CLAUDE.md](.claude/CLAUDE.md) · [`.claude/rules/`](.claude/rules) · [`docs/decisions.md`](docs/decisions.md) ·
 > > [site Quarto](https://inseefrlab.github.io/evaluation_dictee/) (à faire!!!!)
-
-
+ 
+ 
 ## Description du projet
-
+ 
 Observer la possibilité et la fiabilité d'un codage automatique des items d'une
 dictée manuscrite, recueillie dans le cadre des évaluations
 [**CEDRE**](https://www.education.gouv.fr/depp/cycle-des-evaluations-disciplinaires-realisees-sur-echantillon-cedre-en-fin-d-ecole-et-fin-de-2870).
-
+ 
 ### La brique principale du projet : l'évaluation des dictées
-
+ 
 Deux pipelines sont disponibles pour la prédiction des codes d'évaluation d'une copie scannée, comparées sur les mêmes
-métriques (dont *accord brut* et *kappa de cohen*) :
-
+métriques (dont *accord brut* et *kappa de cohen*). Un troisième pipeline, **en 3 étapes**, est en cours de conception
+(voir [Pipeline en 3 étapes](#pipeline-en-3-étapes-three_stage--en-projet)) :
+ 
 | Approche | Principe | Intérêt |
 |---|---|---|
 | **end2end** *(défaut)* | un modèle multimodal (VLM) lit l'image et attribue les codes en une seule passe | plus simple, aucune perte d'information entre deux étapes |
 | **two step** | la copie est d'abord transcrite en texte par un modèle HTR, puis ce texte est codé par un modèle plus léger (LLM Texte) | isole les erreurs de **lecture** de celles de **jugement** |
-
+| **three stage** *(en projet)* | la copie est découpée en lignes, chaque ligne est transcrite par un modèle HTR de type TrOCR, puis les items sont codés à partir de la transcription | isole en plus les erreurs de **découpage** ; chaque étape est évaluable séparément ; transcription fidèle (fautes d'élèves préservées) |
+ 
 Le choix se fait dans la configuration de l'expérience (voir
 [Configuration](#configuration)).
-
+ 
+### Pipeline en 3 étapes (`three_stage`) — en projet
+ 
+```mermaid
+flowchart LR
+    A[Copie scannée] --> B["1. Découpage en lignes"]
+    B --> C["2. Transcription<br/>(HTR, ligne par ligne)"]
+    C --> D["3. Correction<br/>(codage des items)"]
+    D --> E[Codes par item]
+```
+ 
+> **Vocabulaire.** Dans ce projet, « correction » désigne la correction au sens de la DEPP :
+> attribuer un code à chaque item. La transcription n'est **jamais** corrigée ni réécrite : les
+> fautes des élèves doivent être lues telles quelles pour pouvoir être détectées et codées.
+ 
+Tous les modèles de cette pipeline sont **exécutés localement** (SSP Cloud) : les copies, qui sont des
+écritures d'élèves mineurs, ne sont envoyées à aucun service externe. Seuls les poids des modèles sont
+téléchargés depuis le Hugging Face Hub.
+ 
+#### Étape 1 — Découpage en lignes
+ 
+Les modèles de détection de lignes repèrent des formes de lignes sur la page : ils sont peu sensibles à la
+langue (un modèle entraîné sur des archives nordiques reste utilisable en français). Ce qui compte, c'est le
+style du document. Les candidats ci-dessous sont **tous entraînés sur des documents historiques**, pas sur des
+cahiers d'élèves : leurs performances sur nos copies sont à mesurer, et un fine-tuning est à prévoir si elles sont insuffisantes.
+ 
+| Modèle (Hugging Face) | Type | Remarques |
+|---|---|---|
+| `Kansallisarkisto/rfdetr_textline_textregion_detection_model` | RF-DETR (segmentation d'instances) | **premier candidat** : détecte régions de texte et lignes en une passe ; précision ≈ 0,98 et rappel ≈ 0,94 sur les lignes, annoncés par les auteurs sur leurs manuscrits historiques (non transférables tels quels) |
+| `Riksarkivet/rtmdet_regions` + `Riksarkivet/rtmdet_lines` | RTMDet, deux modèles | schéma « régions puis lignes dans chaque région » ; démo disponible (Space `Riksarkivet/htr_demo`) |
+| `Teklia/doc-ufcn-norhand-v1-line` | Doc-UFCN | utilisable via la bibliothèque Doc-UFCN ; entraîné sur un corpus spécifique (NorHand) |
+| Kraken (segmentation BLLA), hors Hugging Face | référence du domaine | solution de repli si les modèles ci-dessus échouent |
+ 
+Points d'attention :
+ 
+- **Régions avant lignes** : détecter d'abord la zone de dictée (hors consignes imprimées, en-têtes, annotations) réduit les erreurs de lignes.
+- **Images binarisées** : les scans sont des TIFF 1 bit (voir [Format attendu](#format-attendu)) alors que ces modèles ont été entraînés sur des images en niveaux de gris ou en couleur. À tester explicitement.
+- **Ordre de lecture** : il doit être reconstitué de façon fiable, car la transcription finale est la concaténation des lignes.
+#### Étape 2 — Transcription (HTR ligne par ligne)
+ 
+TrOCR est conçu pour des **images d'une seule ligne** : c'est la raison d'être de l'étape 1.
+ 
+| Modèle (Hugging Face) | Remarques |
+|---|---|
+| `agomberto/trocr-large-handwritten-fr` | **candidat principal pour le français** : adaptation de TrOCR large, d'abord sur 70 000 lignes générées, puis sur des jeux manuscrits (recensement français, archives) ; CER ≈ 0,094 annoncé par les auteurs sur leur test, présenté comme une preuve de concept |
+| `personalizedrefrigerator/trocr-small-fr` | version small fine-tunée sur un jeu personnalisé ; CER ≈ 0,014 annoncé sur son propre jeu d'évaluation (**non comparable** au précédent) |
+| `microsoft/trocr-large-handwritten` | modèle d'origine (anglais, IAM) : point de départ possible pour un fine-tuning sur Scoledit |
+ 
+Points d'attention :
+ 
+- **Domaine** : les modèles français ci-dessus viennent surtout de documents d'archives ; l'écriture d'élèves de primaire (CP→CM2) est très différente. Le **fine-tuning sur Scoledit** est la piste principale (voir [Autres briques](#autres-briques-du-projet)).
+- **Fidélité aux fautes** : un modèle de transcription peut « corriger » silencieusement une faute d'élève (écrire « elles mangent » alors que l'élève a écrit « elles mange »). Ce comportement est **bloquant pour la détection de fautes** et doit être mesuré spécifiquement (voir [Évaluation des modules](#évaluation-des-modules)).
+- **Confiance** : exposer un score de confiance par mot ou par ligne permet de distinguer une erreur de lecture d'une vraie faute d'élève, et de signaler les passages à relire.
+- **Baselines pleine page** : les VLM déjà utilisés dans l'approche `end2end` servent de point de comparaison ; d'autres modèles OCR « vision-langage » (PaddleOCR-VL, dots.ocr, Qwen3-VL) peuvent être testés, sachant que leurs benchmarks publics portent surtout sur du texte imprimé.
+#### Étape 3 — Correction (codage des items)
+ 
+La dictée est **la même pour tous les élèves** : le texte attendu est connu. Cela permet d'éviter un « détecteur de fautes » généraliste et de s'appuyer sur la grille de codage ([`configs/grille_dictee_2015.json`](configs/grille_dictee_2015.json), qui contient le mot attendu et les fautes connues par item) :
+ 
+1. **Alignement** de la transcription (lignes concaténées dans l'ordre de lecture) sur le texte de référence de la dictée.
+2. **Extraction** du segment transcrit correspondant à chaque item.
+3. **Codage** de l'item en le comparant au mot attendu et aux fautes connues de la grille.
+Trois modes sont envisagés (paramètre `coding.mode`) :
+ 
+| Mode | Principe | Intérêt / limite |
+|---|---|---|
+| `alignment` | alignement + règles de comparaison à la grille | déterministe, reproductible, rapide ; peut être mis en échec par un mauvais alignement ou par des fautes hors grille |
+| `llm` | un LLM texte reçoit la transcription et la grille, et renvoie les codes | plus souple sur les cas ambigus ; moins reproductible, risque de jugement erroné |
+| `hybrid` | règles pour les cas non ambigus, LLM pour le reste | compromis ; plus complexe à évaluer |
+ 
+Les items dont la lecture est incertaine (faible confiance de l'étape 2) peuvent être signalés à part, pour ne pas confondre erreur de lecture et faute de l'élève.
+ 
 ### Autres briques du projet
-
+ 
 - **Évaluation HTR seule** sur le corpus **Scoledit** (transcriptions humaines, fautes
   d'élèves préservées) : mesure la fidélité de lecture indépendamment du codage, et
   permet donc de savoir si un désaccord vient d'une mauvaise lecture ou d'un mauvais
@@ -42,13 +114,52 @@ Le choix se fait dans la configuration de l'expérience (voir
 - **Fine-tuning QLoRA** d'un VLM sur Scoledit (CP→CM2) pour spécialiser la lecture de
   l'écriture manuscrite d'élèves : produit un adaptateur léger (~50-200 Mo) et
   demande un **GPU H100**.
-
-
-
+- **Fine-tuning de TrOCR** sur Scoledit (CP→CM2) pour la pipeline `three_stage` : modèle bien plus petit qu'un VLM (à valider en pratique pour les besoins en GPU), entraînement par lignes de texte.
+- **Évaluation du découpage en lignes** : mesure de la qualité de la segmentation et de son impact sur la transcription (voir [Évaluation des modules](#évaluation-des-modules)).
+## Évaluation des modules
+ 
+Chaque module est évalué avec **sa propre vérité terrain**, puis la pipeline est évaluée de bout en bout.
+Des expériences « oracle » permettent ensuite de localiser l'origine des erreurs.
+ 
+### Métriques par module
+ 
+| Module | Vérité terrain | Métriques principales | Données |
+|---|---|---|---|
+| **1. Découpage en lignes** | lignes annotées à la main (polygones ou boîtes) | précision / rappel des lignes détectées (IoU ≥ 0,5) et mAP ; taux de lignes **fusionnées** ou **coupées** ; exactitude de l'**ordre de lecture** ; impact aval : écart de CER entre segmentation automatique et segmentation manuelle | échantillon de dictées 2015 annoté (à produire) ; Scoledit si des lignes y sont disponibles |
+| **2. Transcription** | transcriptions humaines, fautes préservées | **CER** et **WER** avec détail substitutions / insertions / suppressions (`jiwer`, `evaluate`) ; CER par type de caractère (accents, majuscules, ponctuation) ; taux de lignes erronées ; **fidélité aux fautes** (voir ci-dessous) ; calibration de la confiance | Scoledit (CP→CM2) ; échantillon de dictée 2015 transcrit à la main |
+| **3. Correction (codage)** | codes experts (83 items par copie) | **accord brut** et **kappa de Cohen** (déjà utilisés), par item et par code ; matrice de confusion ; F1 macro par code | dictée CM2 2015 |
+| **Pipeline complète** | codes experts | accord brut et kappa, comparés à `end2end` et `two step` ; temps d'exécution ; coût | dictée CM2 2015 |
+ 
+Détails utiles :
+ 
+- **CER / WER** : le CER est plus parlant pour l'écriture manuscrite (une lettre fausse ne rend pas tout le mot faux) ; le WER donne une idée de la lisibilité du texte obtenu. Les deux peuvent dépasser 100 % en cas d'insertions massives (texte inventé ou répété), d'où l'intérêt du détail substitutions / insertions / suppressions.
+- **Fidélité aux fautes** : sur Scoledit, pour les mots où la transcription humaine s'écarte de l'orthographe standard, on mesure (a) la proportion de **fautes d'élèves conservées** par le modèle, et (b) le taux de **fausses corrections** (le modèle écrit la forme correcte alors que l'élève a écrit une faute). C'est la métrique la plus importante pour ce projet, car un HTR qui corrige efface la matière à coder.
+- **Calibration de la confiance** : vérifier qu'une confiance basse correspond bien à un CER plus élevé (CER par tranche de confiance), pour pouvoir s'appuyer dessus afin de signaler les items à relire.
+- **Distribution des erreurs** : en plus des moyennes, regarder médiane, percentiles et pires cas, par niveau scolaire (CP→CM2) et par écriture.
+### Expériences « oracle » : localiser l'origine d'un désaccord
+ 
+| Entrée de l'étape 3 | Ce qui est mesuré |
+|---|---|
+| transcription **humaine** | erreur de **jugement** seule (plafond de l'étape 3) |
+| lignes **manuelles** + transcription automatique | erreur de **lecture** seule |
+| découpage **automatique** + transcription automatique | pipeline complète |
+ 
+L'écart entre deux lignes consécutives du tableau mesure la perte due à l'étape correspondante. Ces expériences
+nécessitent un échantillon de dictées 2015 transcrit et découpé à la main (quelques dizaines de copies suffisent pour un premier ordre de grandeur).
+ 
+### Précautions méthodologiques
+ 
+- **Normalisation** : fixer à l'avance les règles de comparaison (casse, ponctuation, espaces multiples) et les appliquer de la même façon à la référence et à la prédiction. **Aucune normalisation orthographique** : les fautes d'élèves doivent être préservées.
+- **Découpage des jeux de données** : séparer apprentissage et test **par élève** (pas seulement par ligne), sinon les performances sont surestimées sur des écritures jamais vues.
+- **Décalage de domaine** : Scoledit et la dictée CM2 2015 n'ont pas la même distribution (supports, scans, consignes). Les scores sur Scoledit ne se transfèrent pas tels quels ; d'où l'intérêt de l'échantillon transcrit de la dictée 2015.
+- **Qualité d'image** : la binarisation 1 bit dégrade la lecture des accents ; analyser séparément les erreurs liées aux accents.
+- **Incertitude** : les items d'une même copie ne sont pas indépendants. Calculer les intervalles de confiance par **rééchantillonnage des copies** (bootstrap).
+- **Plafond humain** : si une double correction experte est disponible sur un échantillon, l'accord entre experts donne le niveau maximal raisonnable à viser pour le kappa.
+- **Traçabilité** : une *trace* Langfuse par copie, avec une étape imbriquée par module (découpage, transcription, codage), pour retrouver l'étape fautive d'un cas particulier.
 ## Installation
-
+ 
 ### Prérequis
-
+ 
 | | Version | Note |
 |---|---|---|
 | **Python** | ≥ 3.11 | installé par `uv` si absent |
@@ -56,62 +167,66 @@ Le choix se fait dans la configuration de l'expérience (voir
 | Accès **SSP Cloud** | — | S3 (MinIO), llm.lab, Langfuse ; voir [Configuration](#configuration) |
 | `quarto` | ≥ 1.10 | uniquement pour rendre le site |
 | GPU **H100** | — | uniquement pour le fine-tuning |
-
+ 
 `uv` n'est pas installé ? `curl -LsSf https://astral.sh/uv/install.sh | sh`
 (déjà présent sur les services *vscode-python* du SSP Cloud).
-
+ 
 ### Installation du repo et des dépendances du projet
-
+ 
 ```bash
 git clone https://github.com/InseeFrLab/evaluation_dictee.git
 cd evaluation_dictee
 uv sync            # dépendances + groupe dev + mode éditable (imports evaluation_dictee)
 ```
-
+ 
 Extras optionnels, à la demande :
-
+ 
 ```bash
 uv sync --extra notebooks   # JupyterLab + matplotlib (analyse des résultats)
 uv sync --extra website     # noyau Jupyter + matplotlib (rendu Quarto)
 uv sync --extra gpu         # torch, transformers, vllm (machines GPU seulement)
 ```
-
+ 
+> **Pipeline `three_stage`** : les modèles de découpage en lignes (par exemple RF-DETR ou RTMDet) peuvent
+> nécessiter des bibliothèques propres. Un extra dédié (par exemple `--extra htr`) est à créer lors de
+> l'implémentation, en vérifiant les dépendances de chaque modèle retenu.
+ 
 ---
-
+ 
 ## Exemple minimal
-
+ 
 Une fois les accès configurés ([section suivante](#configuration)) :
-
+ 
 ```bash
 uv run scripts/run_benchmark.py --config configs/scoring/dictee_REFERENCE.yaml --limit 5
 ```
-
+ 
 Cinq copies sont codées et comparées à l'expert en quelques minutes. Résultat :
 `data/processed/<name>_<modele>_predictions.jsonl`, une ligne par item × copie, et
 les métriques d'accord affichées en fin de run.
-
+ 
 > Le nom du fichier **porte toujours le modèle** de l'étape 1 (plus celui de l'étape 2
 > s'il diffère), que le modèle vienne du YAML ou de `--model-name` : deux modèles
 > n'écrasent jamais le même checkpoint et peuvent tourner en parallèle.
-
+ 
 Tout est journalisé dans **Langfuse** : une *session* par run, une *trace* par copie
 (entrée/sortie + score d'accord), les appels LLM en *générations* imbriquées, et les
 métriques agrégées du run en Scores et metadata.
-
-
-
+ 
+ 
+ 
 ## Données
-
+ 
 Les données sont **produites et détenues par la DEPP**, qui les met
 à disposition du SSP Lab pour ce projet. Elles ne sont **couvertes ni par la licence
 de ce dépôt** ([MIT](LICENSE), qui ne porte que sur le code) **ni par aucune licence
 ouverte** : tout réemploi hors de ce cadre suppose l'accord de la DEPP.
-
+ 
 **Aucune donnée n'est versionnée dans ce dépôt**, et ce n'est pas négociable : les
 copies sont des **écritures d'élèves mineurs**; elles ne quittent jamais le SSP Cloud.
-
+ 
 ### Origine et accès
-
+ 
 | Jeu | Emplacement | Contenu |
 |---|---|---|
 | **Dictée CM2 2015** - imagettes | `s3://projet-production-ecrits-depp/dictee_2015/` | ~3 469 copies scannées |
@@ -119,14 +234,14 @@ copies sont des **écritures d'élèves mineurs**; elles ne quittent jamais le S
 | [**Scoledit**](https://e-calm.huma-num.fr/) (HTR) | `s3://projet-production-ecrits-depp/scoledit/{scans,annotation}/<niveau>/` | transcriptions humaines CP→CM2, fautes préservées |
 | **Grille de codage** | [`configs/grille_dictee_2015.json`](configs/grille_dictee_2015.json) | *versionné* : mot attendu + fautes connues, par item |
 | **Prédictions exportées** | `$S3_PREDICTIONS_PREFIX` (défaut `…/predictions`) | sorties de run, relues par les notebooks et le site |
-
+ 
 Les chemins d'entrée vivent **dans le YAML de chaque expérience**, pas dans `.env` :
 un run reste ainsi reproductible à partir de sa seule config. L'accès S3 est
 transparent sur Onyxia (identifiants injectés), un chemin `s3://…` se lit comme un
 chemin local.
-
+ 
 ### Format attendu
-
+ 
 - Les fichiers `.png` fournis sont en réalité des **TIFF bi-level 1 bit** (compression
   G4, 1594×2044). `src/evaluation_dictee/data/loaders.py` normalise le format en
   entrée : ne pas court-circuiter ce chargeur.
@@ -134,40 +249,60 @@ chemin local.
   difficiles à lire** : c'est une cause connue d'une part des désaccords modèle/expert.
 - Les annotations sont des **codes**, pas des transcriptions mot à mot. Fine-tuner un
   HTR demande un *ground truth* de transcription séparé (d'où **Scoledit**).
-
-
-
+- **Pour la pipeline `three_stage`**, deux vérités terrain supplémentaires sont nécessaires pour évaluer les étapes 1 et 2 sur la dictée 2015 : des **lignes annotées** et des **transcriptions manuelles** sur un échantillon de copies (voir [Évaluation des modules](#évaluation-des-modules)). Ces fichiers sont des données d'élèves : mêmes règles de stockage que ci-dessus (SSP Cloud uniquement, jamais dans le dépôt).
 ## Configuration
-
+ 
 ### Configuration des secrets
-
+ 
 Tout passe par des **variables d'environnement** : **aucun secret ne doit être ajouté dans le code ni
 dans les YAML**. Liste complète et commentée des variables d'environnement : [`.env.example`](.env.example).
-
+ 
 | Clé | Requis pour |
 |-----|-------------|
 | `LLM_BASE_URL`, `LLM_API_KEY` | tout run |
 | `LANGFUSE_*` (URL + clés publique et secrète) | traçage des runs |
 | `S3_PREDICTIONS_PREFIX` | export des prédictions |
 | `MLFLOW_TRACKING_URI` | fine-tuning |
-
+ 
 - **Sur le SSP Cloud** : il faut stocker ces valeurs dans le **Vault Onyxia**
   (`Mon compte` → `Vault`), puis référencer le secret au lancement du service : Onyxia
   les injecte dans l'environnement. Les identifiants **S3 sont injectés
   automatiquement**, il n'y a rien à configurer pour le stockage.
 - **En local** : `cp .env.example .env`, puis compléter. Ce fichier n'est jamais commité sur GitHub.
-
-### Congiguration d'une expérience (une expérience = un YAML)
-
+### Configuration d'une expérience (une expérience = un YAML)
+ 
 Un fichier dans `configs/` décrit une expérience reproductible, rangé par famille
 (`scoring/`, `htr/`, `finetune/`). Partir de
 [`configs/scoring/dictee_REFERENCE.yaml`](configs/scoring/dictee_REFERENCE.yaml),
 exhaustivement commenté ; détails dans [`configs/README.md`](configs/README.md).
-
+ 
 | Champ | Rôle |
 |-------|------|
-| `approach` | `end_to_end` ou `two_stage` |
+| `approach` | `end_to_end`, `two_stage` ou `three_stage` *(en projet)* |
 | `model.name` | modèle servi par llm.lab (ex. `gemma4-26b-moe`) |
 | `concurrency` | copies évaluées en parallèle (défaut 8) —> **principal levier de temps mural** |
 | `data.limit` | nombre de copies ; `null` = tout le corpus |
 | `grid.scheme` | `simplifiee` (1/9/0) ou `complete` (1/3/4/5/9/0) |
+ 
+Pour l'approche `three_stage`, des champs supplémentaires seraient nécessaires. Voici une **proposition de schéma**,
+à ajuster lors de l'implémentation :
+ 
+```yaml
+approach: three_stage
+ 
+segmentation:                # étape 1
+  model: Kansallisarkisto/rfdetr_textline_textregion_detection_model
+ 
+htr:                         # étape 2
+  model: agomberto/trocr-large-handwritten-fr   # ou un adaptateur fine-tuné sur Scoledit
+  return_confidence: true    # score de confiance par mot ou par ligne
+ 
+coding:                      # étape 3
+  mode: alignment            # alignment | llm | hybrid
+  model:                     # uniquement si mode = llm ou hybrid
+    name: gemma4-26b-moe
+ 
+grid:
+  scheme: simplifiee
+```
+ 
