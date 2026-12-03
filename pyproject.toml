@@ -1,0 +1,50 @@
+[project]
+name = "evaluation_dictee"
+version = "0.1.0"
+description = "Évaluation automatique de dictées manuscrites (DEPP × SSP Lab Insee)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "SSP Lab Insee" }]
+dependencies = [
+    "pyyaml>=6.0",
+    "numpy>=1.26",
+    "pandas>=2.0",
+    "rapidfuzz>=3.0",
+    "lxml>=5.0",
+    "Pillow>=10.0",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+# Pipeline three_stage : découpage Kraken + HTR TrOCR (machines GPU).
+htr = [
+    "torch>=2.2",
+    "transformers>=4.40",
+    "kraken>=5",
+]
+# Analyse des résultats.
+notebooks = [
+    "jupyterlab>=4.0",
+    "matplotlib>=3.8",
+    "ipywidgets>=8.0",
+]
+# Rendu du site Quarto.
+website = [
+    "matplotlib>=3.8",
+    "matplotlib-inline>=0.1",
+]
+# Traçage (optionnel ; sans les clés Langfuse, le traçage est un no-op).
+tracing = [
+    "langfuse>=2.0",
+]
+
+[project.scripts]
+evaluation-dictee = "evaluation_dictee.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/evaluation_dictee"]

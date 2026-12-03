@@ -1,0 +1,29 @@
+# Expérience : pipeline end-to-end (un VLM lit la copie et code en une passe).
+#
+# Cible la dictée CM2 2015 (items + grille de codage). Nécessite llm.lab
+# (LLM_BASE_URL + LLM_API_KEY) et la grille configs/grille_dictee_2015.json.
+#
+# Lancement :
+#   evaluation-dictee --config configs/end2end_dictee.yaml --limit 5
+approach: end2end
+dataset: dictee-2015
+
+vision:                      # lecture + codage en une passe
+  model: qwen3-vl
+
+coding:
+  mode: llm                  # le VLM sert aussi de modèle de codage
+  model: qwen3-vl
+
+grid:
+  scheme: complete           # 1/3/4/5/9/0
+
+data:
+  limit: 5
+  seed: 0
+
+run:
+  device: auto
+  concurrency: 8
+  out_dir: ~/htr_kraken_outputs
+  run_name: end2end_dictee

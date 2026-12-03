@@ -1,0 +1,28 @@
+# Expérience : pipeline en 2 étapes (transcription VLM pleine page + codage).
+#
+# Nécessite llm.lab (LLM_BASE_URL + LLM_API_KEY) : le VLM transcrit la copie,
+# puis le codage s'appuie sur la transcription.
+#
+# Lancement :
+#   evaluation-dictee --config configs/two_stage_scoledit.yaml --limit 5
+approach: two_stage
+dataset: scoledit-cm2
+
+vision:                      # transcription pleine page
+  model: qwen3-vl            # VLM servi par llm.lab
+
+coding:
+  mode: alignment            # sur la transcription (pas de grille Scoledit)
+
+grid:
+  scheme: simplifiee
+
+data:
+  limit: 5
+  seed: 0
+
+run:
+  device: auto
+  concurrency: 8             # utile en deux_stage (appels servis en parallèle)
+  out_dir: ~/htr_kraken_outputs
+  run_name: two_stage_scoledit

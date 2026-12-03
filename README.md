@@ -187,31 +187,121 @@ uv sync --extra website     # noyau Jupyter + matplotlib (rendu Quarto)
 uv sync --extra gpu         # torch, transformers, vllm (machines GPU seulement)
 ```
  
-> **Pipeline `three_stage`** : les modèles de découpage en lignes (par exemple RF-DETR ou RTMDet) peuvent
-> nécessiter des bibliothèques propres. Un extra dédié (par exemple `--extra htr`) est à créer lors de
-> l'implémentation, en vérifiant les dépendances de chaque modèle retenu.
+> **Pipeline `three_stage`** : l'extra `--extra htr` (torch, transformers,
+> kraken) couvre les modèles de découpage et d'HTR ; les bibliothèques propres
+> d'autres segmenteurs (RF-DETR, RTMDet) seront ajoutées à ce même extra au
+> fil de l'implémentation.
  
 ---
  
-## Exemple minimal
- 
-Une fois les accès configurés ([section suivante](#configuration)) :
- 
-```bash
-uv run scripts/run_benchmark.py --config configs/scoring/dictee_REFERENCE.yaml --limit 5
+## Point d'entrée : `evaluation-dictee`
+
+Toutes les expériences se lancent depuis un **unique point d'entrée**, `main`
+: il résout une configuration (YAML de base + overrides CLI), la passe à un
+**runner de pipeline** composé de stages interchangeables, et les modèles ne
+sont jamais codés en dur — ils vivent dans un **registre**
+(`src/evaluation_dictee/registry.py`).
+
 ```
- 
-Cinq copies sont codées et comparées à l'expert en quelques minutes. Résultat :
-`data/processed/<name>_<modele>_predictions.jsonl`, une ligne par item × copie, et
-les métriques d'accord affichées en fin de run.
- 
-> Le nom du fichier **porte toujours le modèle** de l'étape 1 (plus celui de l'étape 2
-> s'il diffère), que le modèle vienne du YAML ou de `--model-name` : deux modèles
-> n'écrasent jamais le même checkpoint et peuvent tourner en parallèle.
- 
-Tout est journalisé dans **Langfuse** : une *session* par run, une *trace* par copie
-(entrée/sortie + score d'accord), les appels LLM en *générations* imbriquées, et les
-métriques agrégées du run en Scores et metadata.
+evaluation-dictee (CLI + interactif)
+        │  ConfigResolver (YAML + CLI)
+        ▼
+     RunConfig (approach, dataset, modèles, codage, limit, …)
+        │
+        ├──► Registre des modèles (vision / transcriber / segmenter)
+        └──► PipelineRunner (stages composés selon l'approche)
+                   segmentation → transcription → codage → métriques/export
+```
+
+### Lancer une expérience
+
+```bash
+uv sync --extra htr                 # une fois : dépendances + mode éditable
+
+# Découverte, sans exécuter
+evaluation-dictee --list-models
+evaluation-dictee --config configs/three_stage_scoledit.yaml --dry-run
+
+# Mode interactif (prompts au clavier ; auto si lancé sans argument dans un terminal)
+evaluation-dictee
+
+# CLI : choix du segmenteur, du transcripteur et du nombre de résultats
+evaluation-dictee --approach three_stage --segmenter kraken-blla \
+    --segment-preset blla_default --transcriber trocr-large-en --limit 20
+
+# YAML de base + override CLI (le CLI dépasse le YAML)
+evaluation-dictee --config configs/three_stage_scoledit.yaml --transcriber trocr-large-fr
+```
+
+L'approche est **déduite des modèles choisis** si `--approach` est omis
+(`segmenter` + `transcriber` → `three_stage`, `transcriber` seul → `two_stage`,
+`vision` seul → `end2end`). Chaque run **sauvegarde sa config résolue** en
+YAML (`--save-config`, ou automatiquement dans le dossier de sortie) : une
+expérience = un YAML, reproductible.
+
+| Option | Valeurs | Rôle |
+|---|---|---|
+| `--approach` | `end2end` / `two_stage` / `three_stage` | quelle pipeline (sinon déduite) |
+| `--dataset` | `scoledit-cm2` / `dictee-2015` | jeu de données |
+| `--vision-model` | `qwen3-vl`, `paddleocr-vl` | VLM servi (end2end / two_stage) |
+| `--segmenter` | `kraken-blla`, `kraken-legacy` | étape 1 (three_stage) |
+| `--segment-preset` | `blla_default`, `blla_mask_off`, … | preset Kraken (résultat du sweep) |
+| `--transcriber` | `trocr-large-en/fr`, `trocr-small-fr` | HTR (two_stage / three_stage) |
+| `--coding-mode` | `alignment` / `llm` / `hybrid` | étape 3 |
+| `--coding-model` | nom du LLM servi | si `coding-mode` = `llm`/`hybrid` |
+| `--grid-scheme` | `simplifiee` / `complete` | schéma de la grille |
+| `--limit` | entier (0 = tout) | **nombre de résultats à traiter** |
+| `--seed`, `--device`, `--concurrency`, `--out-dir` | | reproductibilité / exécution |
+| `--config`, `--save-config` | YAML | base / dump résolu |
+| `--list-models`, `--dry-run`, `--interactive` | | découverte / prévisualisation |
+
+> Les approches `end2end` / `two_stage` et le codage `llm`/`hybrid` nécessitent
+> **llm.lab** (`LLM_BASE_URL` + `LLM_API_KEY`, voir [Configuration](#configuration)) ;
+> la pipeline `three_stage` avec `coding-mode alignment` tourne **en local**
+> (GPU) et est celle qui est testable de bout en bout aujourd'hui.
+
+### Architecture du code
+
+```
+src/evaluation_dictee/
+├── cli.py            # point d'entrée : argparse + mode interactif
+├── config.py         # RunConfig + résolveur (YAML + CLI) + approche déduite
+├── registry.py       # registre des modèles + presets de segmentation
+├── envfix.py         # correctifs d'env avant torch (C_INCLUDE_PATH, S3)
+├── metrics.py        # CER/WER strict & tolérant, décomposition des erreurs
+├── trace.py          # Langfuse (no-op si non configuré)
+├── data/loaders.py   # S3 transparent, références TEI, appariement
+├── models/
+│   ├── segment.py    # Kraken (BLLA/legacy), presets
+│   ├── htr.py        # TrOCR (chargement en cache)
+│   ├── vision.py     # VLM servi (API OpenAI-compatible, stdlib)
+│   └── coding.py     # codage alignment / llm / hybrid
+└── pipeline/runner.py# compose les stages selon l'approche, écrit les sorties
+```
+
+Ajouter un modèle = ajouter une entrée dans `registry.py` (et un chargeur si
+nécessaire) : le runner et la CLI ne changent pas.
+
+### Exemple minimal
+
+Une fois les accès configurés ([section suivante](#configuration)) :
+
+```bash
+evaluation-dictee --config configs/three_stage_scoledit.yaml --limit 5
+```
+
+Cinq copies sont découpées (Kraken), transcrites (TrOCR) et évaluées (CER/WER)
+en quelques minutes. Résultat, dans le dossier de sortie :
+`<run>_predictions.jsonl` (une ligne par copie, métriques par page) et
+`<run>_metrics.json` (agrégats), plus la config résolue `<run>_config.yaml`.
+
+> Le nom du fichier **porte toujours les modèles** (segmenteur + transcripteur),
+> que ceux-ci viennent du YAML ou de la CLI : deux configurations n'écrasent
+> jamais le même checkpoint et peuvent tourner en parallèle.
+
+Tout est journalisé dans **Langfuse** : une *session* par run, une *trace* par
+copie, les étapes imbriquées par module, et les métriques agrégées du run en
+metadata (si les clés sont configurées ; sinon le traçage est un no-op).
  
  
  

@@ -1,0 +1,33 @@
+# Expérience : pipeline en 3 étapes sur Scoledit CM2.
+#
+# Combinaison validée par le balayage de notebooks/kraken_param_sweep.ipynb :
+# Kraken BLLA (preset blla_default) + TrOCR large + codage par alignement.
+#
+# Lancement :
+#   evaluation-dictee --config configs/three_stage_scoledit.yaml
+#   evaluation-dictee --config configs/three_stage_scoledit.yaml --limit 2 --dry-run
+approach: three_stage
+dataset: scoledit-cm2
+
+segmentation:                # étape 1 — découpage en lignes
+  model: kraken-blla
+  preset: blla_default
+
+htr:                         # étape 2 — transcription HTR ligne à ligne
+  model: trocr-large-en      # trocr-large-fr = candidat principal français
+
+coding:                      # étape 3 — codage
+  mode: alignment            # alignment (déterministe) | llm | hybrid
+
+grid:
+  scheme: simplifiee         # simplifiee (1/9/0) | complete (1/3/4/5/9/0)
+
+data:
+  limit: 10                  # null = tout le corpus (582 paires)
+  seed: 0
+
+run:
+  device: auto               # auto | cuda | cpu
+  concurrency: 1             # parallélisme (ignoré en GPU local)
+  out_dir: ~/htr_kraken_outputs
+  run_name: three_stage_scoledit

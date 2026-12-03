@@ -1,0 +1,22 @@
+# --- Données (écritures d'élèves mineurs) ---
+# Jamais versionnées : copies, annotations, prédictions.
+data/
+*.jsonl
+!configs/**/*.json
+.ipynb_checkpoints/
+
+# --- Secrets ---
+.env
+
+# --- Logs / sorties ---
+logs/
+outputs/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
