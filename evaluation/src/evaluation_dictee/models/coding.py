@@ -43,7 +43,7 @@ def simplify_code(code, scheme: str):
 # ----------------------------------------------------------------------
 
 
-def _item_spans(items: list[dict], norm_fn) -> tuple[list[str], list[tuple[int, int]]]:
+def _item_spans(items: list[dict], norm_fn) -> tuple[str, list[tuple[dict, tuple[int, int]]]]:
     """Calcule les segments attendus de chaque item dans le texte de référence.
 
     Args:
@@ -51,20 +51,51 @@ def _item_spans(items: list[dict], norm_fn) -> tuple[list[str], list[tuple[int, 
         norm_fn: fonction de normalisation appliquée aux deux côtés.
 
     Returns:
-        (texte_attendu, [(debut, fin) par item]) dans le texte normalisé.
+        (texte_attendu, [(item, (debut, fin))]) : chaque span reste attaché à
+        son item, même si certains items n'ont pas de ``mot``.
     """
-    parts = [norm_fn(it["mot"]) for it in items]
+    parts = [norm_fn(it.get("mot") or "") for it in items]
     full = " ".join(p for p in parts if p)
-    spans, pos = [], 0
-    for p in parts:
+    pairs: list[tuple[dict, tuple[int, int]]] = []
+    pos = 0
+    for it, p in zip(items, parts):
         if not p:
-            continue
+            continue  # item sans mot attendu : rien à aligner
         start = full.find(p, pos)
         if start == -1:
             start = pos
-        spans.append((start, start + len(p)))
+        pairs.append((it, (start, start + len(p))))
         pos = start + len(p)
-    return full, spans
+    return full, pairs
+
+
+def _hyp_span(opcodes: list, a: int, b: int) -> tuple[int, int]:
+    """Replié l'interval attendu ``[a, b)`` sur la transcription via l'alignement.
+
+    Args:
+        opcodes: opcodes de :meth:`difflib.SequenceMatcher.get_opcodes`.
+        a, b: bornes de l'interval dans le texte attendu (normalisé).
+
+    Returns:
+        (debut, fin) de l'interval correspondant dans la transcription.
+        Un interval « delete » (omission) se replie sur un interval vide.
+    """
+    j0: int | None = None
+    j1: int | None = None
+    for tag, i0, i1, k0, k1 in opcodes:
+        if i1 <= a or i0 >= b:
+            continue  # pas de chevauchement avec l'interval de l'item
+        if tag == "equal":
+            # Recouper le chevauchement (l'offset dans le bloc i0..i1).
+            k0 += max(a, i0) - i0
+            k1 = k0 + (min(b, i1) - max(a, i0))
+        # « replace » : le bloc entier correspond ; « delete » : k0 == k1.
+        if j0 is None:
+            j0 = k0
+        j1 = max(j1 or 0, k1)
+    if j0 is None:
+        return 0, 0
+    return j0, max(j1, j0)
 
 
 def align_items(transcription: str, grid: dict, norm_fn=metrics.norm_tolerant) -> list[dict]:
@@ -82,20 +113,16 @@ def align_items(transcription: str, grid: dict, norm_fn=metrics.norm_tolerant) -
         ``"hors_grille"`` (à renvoyer au LLM en mode hybrid).
     """
     items = grid.get("items", [])
-    expected, spans = _item_spans(items, norm_fn)
+    expected, pairs = _item_spans(items, norm_fn)
     hyp = norm_fn(transcription)
 
     matcher = SequenceMatcher(None, expected, hyp, autojunk=False)
+    opcodes = matcher.get_opcodes()
     out: list[dict] = []
-    for it, (a, b) in zip(items, spans):
+    for it, (a, b) in pairs:
         # Zone de la transcription correspondant à l'item, via l'alignement.
-        transcrit = hyp[a:b] if hyp else ""
-        if not transcrit:
-            # Étirer : prendre le segment de la transcription aligné sur l'item.
-            for _a, _b, c in matcher.get_matching_blocks():
-                if c >= a:
-                    transcrit = hyp[c : c + (b - a)]
-                    break
+        ha, hb = _hyp_span(opcodes, a, b)
+        transcrit = hyp[ha:hb]
         attendu = it["mot"]
         known = {norm_fn(f["forme"]): f["code"] for f in it.get("fautes", [])}
         if transcrit == norm_fn(attendu):

@@ -50,6 +50,8 @@ class RunConfig:
     # Données / exécution.
     limit: int | None = 10               # None = tout le corpus
     seed: int = 0
+    scans: str | None = None             # dossier de scans (S3 ou local), sinon défaut du jeu
+    annotations: str | None = None       # annotations (Scoledit) / codes experts (dictée)
     device: str = "auto"                 # auto | cuda | cpu
     concurrency: int = 1
     out_dir: str = "~/htr_kraken_outputs"
@@ -68,12 +70,17 @@ class RunConfig:
             return "cpu"
 
 
-def _coerce(value, ftype: str):
-    """Casting minimal des valeurs YAML (None passe, les types simples sont vérifiés)."""
+def _coerce(value, ftype):
+    """Casting minimal des valeurs YAML (None passe, les types simples sont vérifiés).
+
+    Note : avec ``from __future__ import annotations``, ``f.type`` est une chaîne
+    (ex. ``"int | None"``), pas un type : on teste donc le texte de l'annotation.
+    """
     if value is None:
         return None
-    if ftype == "int" and not isinstance(value, int):
-        return int(value)
+    if ftype is int or "int" in str(ftype):
+        if not isinstance(value, int) or isinstance(value, bool):
+            return int(value)
     return value
 
 
@@ -113,6 +120,8 @@ def _flatten_yaml(yaml_data: dict) -> dict:
         "grid_scheme": (("grid",), "scheme"),
         "limit": (("data",), "limit"),
         "seed": (("data",), "seed"),
+        "scans": (("data",), "scans"),
+        "annotations": (("data",), "annotations"),
         "device": (("run",), "device"),
         "concurrency": (("run",), "concurrency"),
         "out_dir": (("run",), "out_dir"),
@@ -271,7 +280,12 @@ def to_yaml_dict(cfg: RunConfig) -> dict:
     if cfg.coding_model:
         d["coding"]["model"] = cfg.coding_model
     d["grid"] = {"scheme": cfg.grid_scheme}
-    d["data"] = {"limit": cfg.limit, "seed": cfg.seed}
+    data = {"limit": cfg.limit, "seed": cfg.seed}
+    if cfg.scans:
+        data["scans"] = cfg.scans
+    if cfg.annotations:
+        data["annotations"] = cfg.annotations
+    d["data"] = data
     d["run"] = {
         "device": cfg.device,
         "concurrency": cfg.concurrency,

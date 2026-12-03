@@ -58,8 +58,6 @@ class TrOCRTranscriber:
         Returns:
             Liste de chaînes (une par ligne), espaces compressés.
         """
-        import torch
-
         texts: list[str] = []
         for i in range(0, len(crops), self.params["batch_size"]):
             batch = crops[i : i + self.params["batch_size"]]

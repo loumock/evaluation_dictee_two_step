@@ -18,6 +18,7 @@ Sorties (dans ``out_dir``) :
 from __future__ import annotations
 
 import json
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -45,6 +46,14 @@ class PipelineRunner:
         self.device = cfg.resolved_device()
         self.run_name = cfg.run_name or config_mod.default_run_name(cfg)
         self.out_dir = Path(cfg.out_dir).expanduser()
+
+    @staticmethod
+    def _traced(fn, *args, **kwargs):
+        """Appel de traçage tolérant aux pannes : le traçage ne doit jamais casser le run."""
+        try:
+            fn(*args, **kwargs)
+        except Exception as exc:  # noqa: BLE001 — le traçage est optionnel par design
+            print(f"[trace] avertissement : {exc}", file=sys.stderr)
 
     # ------------------------------------------------------------------
     def plan(self) -> list[str]:
@@ -118,6 +127,15 @@ class PipelineRunner:
         grid = self._grid()
         if c.approach == "end2end":
             record["coding"] = {"kind": "raw", "note": "codes bruts du VLM à parser"}
+        elif grid is None and reference is None:
+            # Ni grille ni référence : impossible de coder (ex. dictée 2015 sans
+            # configs/grille_dictee_2015.json). On note l'absence plutôt que de
+            # calculer des métriques contre une référence vide.
+            record["coding"] = {
+                "kind": "uncoded",
+                "note": "ni grille de codage ni référence de transcription : "
+                "aucun code produit pour cette page",
+            }
         else:
             record["coding"] = models["coder"].code_page(
                 transcription or "", reference, grid
@@ -154,7 +172,7 @@ class PipelineRunner:
             (agrégats), ``outputs`` (chemins écrits).
         """
         c = self.cfg
-        da = DataAccess(c.dataset)
+        da = DataAccess(c.dataset, c.scans, c.annotations)
         pairs = da.select(da.list_pairs(), c.limit, c.seed)
         n = len(pairs)
         print(f"[run] {n} page{'s' if n != 1 else ''} à traiter (device={self.device})")
@@ -178,12 +196,12 @@ class PipelineRunner:
                 records.append(self._process_page(pair, models, da))
                 # Trace par copie (étapes imbriquées par module).
                 if session is not None:
-                    session.update(name=self.run_name)
+                    self._traced(session.update, name=self.run_name)
 
         result = self._finalize(records)
         if session is not None:
-            session.end()
-            tracer.flush()
+            self._traced(session.end)
+            self._traced(tracer.flush)
         return result
 
     # ------------------------------------------------------------------

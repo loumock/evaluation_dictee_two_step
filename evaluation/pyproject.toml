@@ -14,6 +14,9 @@ dependencies = [
     "lxml>=5.0",
     "Pillow>=10.0",
     "tqdm>=4.66",
+    # Accès S3 (MinIO) transparent : les chemins s3://… se lisent comme des
+    # chemins locaux (identifiants injectés sur Onyxia).
+    "s3fs>=2024.2",
 ]
 
 [project.optional-dependencies]

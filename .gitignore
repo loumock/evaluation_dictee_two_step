@@ -1,8 +1,10 @@
 # --- Données (écritures d'élèves mineurs) ---
 # Jamais versionnées : copies, annotations, prédictions.
 data/
+# …sauf le paquet Python du même nom (masqué par la ligne ci-dessus)
+!evaluation/src/evaluation_dictee/data/
 *.jsonl
-!configs/**/*.json
+!evaluation/configs/**/*.json
 .ipynb_checkpoints/
 
 # --- Secrets ---

@@ -332,6 +332,10 @@ def main(argv: list[str] | None = None) -> int:
     cfg.config_path = args.config
     print_summary(cfg)
 
+    if args.save_config:
+        path = config_mod.save_config(cfg, Path(args.save_config).expanduser())
+        print(f"[config] sauvegardée : {path}")
+
     if args.dry_run:
         print("\n[dry-run] plan de la pipeline :")
         from .pipeline.runner import PipelineRunner
@@ -340,10 +344,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {step}")
         print("[dry-run] aucune exécution.")
         return 0
-
-    if args.save_config:
-        path = config_mod.save_config(cfg, Path(args.save_config).expanduser())
-        print(f"[config] sauvegardée : {path}")
 
     # Confirmation avant un run long (tous les corpus) — sautée en non-TTY.
     if cfg.limit is None and sys.stdin.isatty() and not _ask_yes_no(
