@@ -26,6 +26,7 @@ cd evaluation
 # 1. Dépendances + installation en mode éditable (une fois)
 uv sync                  # base (CLI, dry-run, métriques)
 uv sync --extra htr      # + torch, transformers, kraken (pipeline three_stage, GPU)
+# uv sync --extra finetune   # + peft, datasets, accelerate (fine-tuning TrOCR/Kraken, avec htr)
 # uv sync --extra tracing    # + langfuse (traçage ; no-op sans les clés)
 # uv sync --extra notebooks  # + JupyterLab + matplotlib
 
@@ -159,7 +160,11 @@ Les items dont la lecture est incertaine (faible confiance de l'étape 2) peuven
 - **Fine-tuning QLoRA** d'un VLM sur Scoledit (CP→CM2) pour spécialiser la lecture de
   l'écriture manuscrite d'élèves : produit un adaptateur léger (~50-200 Mo) et
   demande un **GPU H100**.
-- **Fine-tuning de TrOCR** sur Scoledit (CP→CM2) pour la pipeline `three_stage` : modèle bien plus petit qu'un VLM (à valider en pratique pour les besoins en GPU), entraînement par lignes de texte.
+- **Fine-tuning de TrOCR / Kraken** sur Scoledit (CP→CM2) pour la pipeline `three_stage` :
+  implémenté dans le package `src/evaluation_dictee/finetune/` (paires ligne/texte par
+  alignement, découpage **par élève** avec test figé, entraînement multi-graines,
+  fidélité aux fautes, IC par bootstrap des élèves, archivage d'un run) — doc et
+  commandes : [`src/evaluation_dictee/finetune/README.md`](src/evaluation_dictee/finetune/README.md).
 - **Évaluation du découpage en lignes** : mesure de la qualité de la segmentation et de son impact sur la transcription (voir [Évaluation des modules](#évaluation-des-modules)).
 ## Évaluation des modules
  
@@ -228,6 +233,7 @@ Extras optionnels, à la demande :
 
 ```bash
 uv sync --extra htr         # torch, transformers, kraken (three_stage, machines GPU)
+uv sync --extra finetune    # peft, datasets, accelerate (fine-tuning TrOCR/Kraken, avec htr)
 uv sync --extra notebooks   # JupyterLab + matplotlib (analyse des résultats)
 uv sync --extra website     # matplotlib (rendu Quarto)
 uv sync --extra tracing     # langfuse (traçage ; no-op sans les clés)

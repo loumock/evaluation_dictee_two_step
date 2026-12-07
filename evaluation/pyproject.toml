@@ -21,10 +21,19 @@ dependencies = [
 
 [project.optional-dependencies]
 # Pipeline three_stage : découpage Kraken + HTR TrOCR (machines GPU).
+# kraken>=7 : API « ketos » actuelle (path mode, -u NFC, .safetensors).
 htr = [
     "torch>=2.2",
     "transformers>=4.40",
-    "kraken>=5",
+    "kraken>=7",
+]
+# Fine-tuning de la reconnaissance (TrOCR LoRA/QLoRA + Kraken) :
+# en plus de l'extra htr.
+finetune = [
+    "peft>=0.10",
+    "datasets>=2.16",
+    "accelerate>=0.28",
+    "transformers>=4.46",  # eval_strategy + early_stopping_patience
 ]
 # Analyse des résultats.
 notebooks = [

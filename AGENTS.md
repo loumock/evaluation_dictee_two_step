@@ -59,7 +59,10 @@ evaluation_dictee_two_step/
         │   ├── htr.py         ← TrOCRTranscriber (chargement mis en cache)
         │   ├── vision.py      ← ServedVisionModel (API OpenAI-compatible, stdlib)
         │   └── coding.py      ← codage alignment / llm / hybrid
-        └── pipeline/runner.py ← PipelineRunner : compose les stages, écrit les sorties
+        ├── pipeline/runner.py ← PipelineRunner : compose les stages, écrit les sorties
+        └── finetune/          ← fine-tuning TrOCR/Kraken (paires par alignement,
+                                 split par élève, entraînement, fidélité, archivage) ;
+                                 doc : finetune/README.md
 ```
 
 ## 3. Environnement & commandes
@@ -69,13 +72,19 @@ evaluation_dictee_two_step/
 
 ```bash
 cd evaluation
-uv sync [--extra htr]      # base ; +torch/transformers/kraken pour three_stage
+uv sync [--extra htr] [--extra finetune]  # base ; +torch/transformers/kraken (three_stage)
+                                           # +peft/datasets/accelerate (fine-tuning)
 uv sync --group dev        # outils de dev : ruff (lint/format), pytest
 uv run ruff check .        # style — à faire avant chaque commit
 uv run ruff format .       # formatage
 uv run evaluation-dictee --list-models
 uv run evaluation-dictee --config configs/three_stage_scoledit.yaml --dry-run
 uv run evaluation-dictee --config configs/three_stage_scoledit.yaml --limit 5
+# Fine-tuning de la reconnaissance (voir section 7 et finetune/README.md) :
+uv run python -m evaluation_dictee.finetune.run_benchmark build-pairs …  # paires
+uv run python -m evaluation_dictee.finetune.run_benchmark split …        # par élève
+uv run python -m evaluation_dictee.finetune.run_benchmark baseline …     # avant tout
+uv run python -m evaluation_dictee.finetune.run_benchmark trocr …        # N graines
 ```
 
 - `--list-models` et `--dry-run` tournent **sans** les extras GPU.
@@ -167,7 +176,46 @@ vérifier avant chaque commit (`uv run ruff check .` / `uv run ruff format .`).
   Seule exception tolérée : les notebooks, qui dupliquent volontairement pour
   rester autonomes et reproductibles hors dépôt.
 
-## 7. Conventions de données
+## 7. Fine-tuning (TrOCR / Kraken)
+
+Le package `src/evaluation_dictee/finetune/` (doc détaillée : son
+`README.md`) fine-tune la **reconnaissance** — le plus gros levier, vu le CER
+ligne à ligne actuel. Ordre : **TrOCR → Kraken reconnaissance → Kraken
+segmentation** (celle-ci seulement si le découpage reste le goulot).
+
+Règles durables du fine-tuning :
+
+- **Paires ligne/texte par alignement** (jamais par position : seules
+  ~20 % des pages ont le bon nombre de lignes) ; seuil de CER ; **vérifier un
+  échantillon à la main** (en local, sans coller de texte d'élève) avant
+  d'entraîner ; mieux, corriger quelques dizaines de pages dans eScriptorium.
+- **Découpage par élève** (`student_id`), jamais par page ni par ligne ; les
+  deux faces a/b d'une même copie restent du même côté. `splits.derive_student_id`
+  est le point d'adaptation unique au format réel du corpus.
+- **Le jeu de test est figé avant tout essai** : on ne règle rien dessus ;
+  `splits/splits.json` enregistre ce gel (élèves par bucket + graine).
+- **Mesurer le modèle de départ sur le test AVANT toute modification**
+  (`run_benchmark baseline`).
+- **NFC partout** (entraînement ET évaluation) ; politique de transcription
+  unique, fautes conservées ; vérifier la politique des données externes avant
+  de les mélanger.
+- **Génération TrOCR imposée** : `no_repeat_ngram_size=0`,
+  `length_penalty=1.0`, `max_new_tokens=64` (les configs publiées portent
+  3 / 2.0 / 64 : un n-gram de 3 peut fausser des lignes de dictée). Affiche
+  le `generation_config` du modèle chargé **avant** de générer (`trocr.eval`).
+- **Kraken ≥ 7** (`ketos`) : path mode (image + `.gt.txt`) et **un manifeste
+  par split** (il n'y a plus de `--fixed-splits` : les manifestes `-t`/`-e`
+  conservent la séparation par élève), `--resize new` en fine-tuning,
+  `--min-epochs 20`, modèle de base à alphabet proche (catalogue HTR-United),
+  `--freeze-backbone N` sur petit jeu.
+- **Une modification à la fois**, **au moins 3 graines** pour distinguer un
+  vrai gain du hasard ; IC par **bootstrap des élèves** (pas des lignes —
+  elles ne sont pas indépendantes) ; **un dossier d'archivage par run**
+  (poids, config, commit Git, graine, métriques) via `finetune.archive`.
+- **Fidélité aux fautes** = métrique la plus importante : un HTR qui « corrige »
+  silencieusement une faute efface la matière à coder (voir `finetune.fidelity`).
+
+## 8. Conventions de données
 
 - Jeux (noms fixes, `config.DATASETS` / `data.DATA_ROOTS`) : `scoledit-cm2`, `dictee-2015`.
 - S3 : `s3://projet-production-ecrits-depp/scoledit/{scans,annotation}/CM2` ;
@@ -186,7 +234,7 @@ vérifier avant chaque commit (`uv run ruff check .` / `uv run ruff format .`).
   syntaxe / autre ; `simplifiee` = `0/1/9` (3/4/5/9 → 9). `code_complet` conserve
   le code non aplati dans la sortie.
 
-## 8. Pièges connus
+## 9. Pièges connus
 
 - Avertissements Kraken (`Polygonizer failed` en blla, `Too many connected
   components` en legacy) : **non bloquants**, attendus sur l'écriture manuscrite.
@@ -202,7 +250,7 @@ vérifier avant chaque commit (`uv run ruff check .` / `uv run ruff format .`).
 - Python 3.12 recommandé en GPU (kraken/torch ne suivent pas toujours le dernier
   Python).
 
-## 9. Comment vérifier un changement
+## 10. Comment vérifier un changement
 
 1. Rapide (sans GPU/S3) :
    `uv run evaluation-dictee --list-models` puis `--dry-run` sur les 3 YAML de `configs/`.
@@ -215,14 +263,15 @@ vérifier avant chaque commit (`uv run ruff check .` / `uv run ruff format .`).
 3. Le run réel (kraken + TrOCR + S3) n'est exécutable que sur une machine GPU du
    SSP Cloud avec `--extra htr`.
 
-## 10. Maintenance de ce fichier
+## 11. Maintenance de ce fichier
 
 - Toute évolution du code → mise à jour de la section correspondante **dans le même
   commit** (règle d'or en tête de fichier).
 - **Transcrire les nouvelles règles au fur et à mesure** : dès qu'une convention
   nouvelle émerge (décision de design, piège contourné, outil ajouté, règle de
   CI, feedback de revue), l'ajouter dans le même commit dans la section qui lui
-  correspond — section 6 pour les conventions de code, section 8 pour les pièges,
+  correspond — section 6 pour les conventions de code, section 7 pour le
+  fine-tuning, section 9 pour les pièges,
   etc. Ce fichier est la mémoire vivante du projet : on l'alimente en continu.
 - Si une info devient incertaine, la marquer `TODO (date) : …` plutôt que de la
   laisser fausse.

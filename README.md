@@ -31,7 +31,7 @@ evaluation_dictee_two_step/
 ├── notebooks/           # exploration autonome (sweep Kraken, pipeline v2) — propre venv
 └── evaluation/          # la partie principale : CLI + bibliothèque
     ├── README.md        # doc détaillée : installer, configurer, exécuter
-    ├── pyproject.toml   # projet uv ; extras : htr, notebooks, website, tracing
+    ├── pyproject.toml   # projet uv ; extras : htr, finetune, notebooks, website, tracing
     ├── .env.example     # gabarit des variables d'environnement
     ├── configs/         # une expérience = un YAML (3 exemples)
     └── src/evaluation_dictee/   # code source
@@ -54,6 +54,14 @@ uv run evaluation-dictee --config configs/three_stage_scoledit.yaml --limit 5
 
 **Documentation complète** (installation, secrets, options, sorties, design
 méthodologique) : [`evaluation/README.md`](evaluation/README.md).
+
+## Fine-tuning de la reconnaissance
+
+Le package `evaluation_dictee.finetune` fine-tune TrOCR / Kraken sur Scoledit :
+paires ligne/texte par alignement, découpage **par élève** (test figé),
+entraînement multi-graines, fidélité aux fautes, intervalles de confiance par
+bootstrap des élèves, archivage d'un run. Commandes et réglages :
+[`evaluation/src/evaluation_dictee/finetune/README.md`](evaluation/src/evaluation_dictee/finetune/README.md).
 
 ## Contribuer
 
