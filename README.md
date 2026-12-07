@@ -1,34 +1,74 @@
-# Evaluation automatique de dictée pour des élèves de primaire (DEPP × SSP Lab Insee)
+# Évaluation automatique de dictées manuscrites
 
-Dépôt du projet de correction automatique de la dictée (évaluations CEDRE, CM2).
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](evaluation/LICENSE)
+
+Collaboration **DEPP × SSP Lab (Insee)** : évaluer la fiabilité d'un **codage
+automatique** des items d'une dictée manuscrite d'élèves de primaire
+(évaluations CEDRE, CM2), en comparant plusieurs pipelines sur les mêmes
+métriques (accord brut, kappa de Cohen, CER/WER).
+
+> ⚠️ **Données** — les copies sont des écritures d'élèves **mineurs**. Aucune
+> donnée n'est versionnée dans ce dépôt ni n'en sort : tout reste sur le SSP
+> Cloud (S3). La licence MIT ne couvre que le **code**, pas les données
+> (détenues par la DEPP, non sous licence ouverte).
+
+## Trois approches comparées
+
+| Approche | Pipeline | Modèles |
+|---|---|---|
+| `end2end` | un VLM servi lit l'image et code en une passe | VLM (llm.lab) |
+| `two_stage` | transcription (VLM) puis codage | VLM (llm.lab) |
+| `three_stage` | découpage en lignes (Kraken) → transcription HTR (TrOCR) → codage | locaux (GPU) |
 
 ## Structure du dépôt
 
 ```
-├── AGENTS.md            # guide de travail pour les agents IA (OpenCode) —
-                         # DOIT être maintenu à jour avec le code (règle d'or)
-├── evaluation/          # la partie principale : pipeline d'évaluation (CLI + bibliothèque)
-│   ├── README.md        #   → comment installer, configurer et exécuter le code
-│   ├── src/evaluation_dictee/
-│   ├── configs/         #   une expérience = un YAML
-│   └── scripts/
-└── notebooks/           # exploration / balayage de paramètres (Kraken, TrOCR) —
-                         # autosuffisants (propre venv `htr-kraken`), indépendants du package
+evaluation_dictee_two_step/
+├── AGENTS.md            # guide de travail pour les agents IA — à maintenir à jour
+├── README.md            # ce fichier
+├── .gitignore           # data/ et *.jsonl ignorés (sauf le paquet Python data/)
+├── notebooks/           # exploration autonome (sweep Kraken, pipeline v2) — propre venv
+└── evaluation/          # la partie principale : CLI + bibliothèque
+    ├── README.md        # doc détaillée : installer, configurer, exécuter
+    ├── pyproject.toml   # projet uv ; extras : htr, notebooks, website, tracing
+    ├── .env.example     # gabarit des variables d'environnement
+    ├── configs/         # une expérience = un YAML (3 exemples)
+    └── src/evaluation_dictee/   # code source
 ```
 
 ## Démarrage rapide
 
 ```bash
 cd evaluation
-uv sync --extra htr
+uv sync --extra htr        # base + torch/transformers/kraken (three_stage, GPU)
 uv run evaluation-dictee --list-models
+uv run evaluation-dictee --config configs/three_stage_scoledit.yaml --dry-run
 uv run evaluation-dictee --config configs/three_stage_scoledit.yaml --limit 5
 ```
 
-Détails complets (installation, secrets, options, sorties) :
-[**`evaluation/README.md`**](evaluation/README.md) — section
-[« Comment exécuter le code »](evaluation/README.md#comment-exécuter-le-code).
+`--list-models` et `--dry-run` tournent **sans** les extras GPU. Les approches
+`end2end` / `two_stage` et le codage `llm` / `hybrid` exigent llm.lab
+(`LLM_BASE_URL` + `LLM_API_KEY`) ; `three_stage` + `alignment` tourne en local
+(GPU).
 
-> Les données (copies scannées, transcriptions, codes experts) sont détenues par
-> la DEPP et stockées sur le SSP Cloud (S3) : **aucune donnée n'est versionnée
-> dans ce dépôt** (écritures d'élèves mineurs).
+**Documentation complète** (installation, secrets, options, sorties, design
+méthodologique) : [`evaluation/README.md`](evaluation/README.md).
+
+## Contribuer
+
+Les conventions de contribution et les bonnes pratiques de code sont décrites
+dans [`AGENTS.md`](AGENTS.md) (règle d'or : mettre à jour ce guide à chaque
+modification du code). Le code est linté et formaté avec **ruff** :
+
+```bash
+cd evaluation
+uv run ruff check .    # vérifier le style
+uv run ruff format .   # normaliser le formatage
+```
+
+## Licence
+
+Code : [MIT](evaluation/LICENSE). Les données (copies scannées, annotations,
+codes experts) sont la propriété de la DEPP et ne sont **pas** sous licence
+ouverte : tout réemploi hors de ce cadre suppose l'accord de la DEPP.

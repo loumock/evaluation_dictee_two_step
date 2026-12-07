@@ -72,7 +72,7 @@ class ServedVisionModel:
         try:
             with urllib.request.urlopen(req, timeout=600) as r:
                 data = json.load(r)
-        except urllib.error.HTTPError as e:  # noqa: PERF203
+        except urllib.error.HTTPError as e:
             body = e.read().decode(errors="replace")[:500]
             raise ServedModelError(f"HTTP {e.code} de llm.lab : {body}") from e
         return data["choices"][0]["message"]["content"]
@@ -128,8 +128,8 @@ class ServedVisionModel:
         prompt = (
             "Cette copie contient une dictée. Pour chaque item, attribue le "
             "code d'évaluation correspondant en te basant sur la grille "
-            "fournie. Réponds au format JSON : {\"items\": [{\"id\": .., "
-            "\"code\": ..}, ...]}.\n" + grid_text
+            'fournie. Réponds au format JSON : {"items": [{"id": .., '
+            '"code": ..}, ...]}.\n' + grid_text
         )
         messages = [
             {

@@ -83,9 +83,7 @@ class PipelineRunner:
             params = registry.segment_params(seg_spec, c.segment_preset)
             models["segmenter"] = KrakenSegmenter(params, self.device)
             htr_spec = registry.get_model(c.transcriber)
-            models["transcriber"] = TrOCRTranscriber(
-                htr_spec.hf_id, self.device, htr_spec.params
-            )
+            models["transcriber"] = TrOCRTranscriber(htr_spec.hf_id, self.device, htr_spec.params)
         elif c.approach in ("end2end", "two_stage"):
             models["vision"] = ServedVisionModel(c.vision_model)
         if c.coding_mode in ("llm", "hybrid"):
@@ -105,7 +103,7 @@ class PipelineRunner:
 
         if c.approach == "three_stage":
             lines = models["segmenter"].segment(im)
-            crops = [models["segmenter"].crop(im, l) for l in lines]
+            crops = [models["segmenter"].crop(im, line) for line in lines]
             t_seg = time.perf_counter() - t0
             t1 = time.perf_counter()
             line_texts = models["transcriber"].transcribe(crops) if crops else []
@@ -137,10 +135,8 @@ class PipelineRunner:
                 "aucun code produit pour cette page",
             }
         else:
-            record["coding"] = models["coder"].code_page(
-                transcription or "", reference, grid
-            )
-            # Compler les métriques de page avec l'info réelle du run.
+            record["coding"] = models["coder"].code_page(transcription or "", reference, grid)
+            # Compléter les métriques de page avec l'info réelle du run.
             m = record["coding"].get("metrics")
             if m is not None:
                 m["n_lines_pred"] = record.get("n_lines", 0)
@@ -153,7 +149,6 @@ class PipelineRunner:
     # ------------------------------------------------------------------
     def _grid(self) -> dict | None:
         """Charge la grille de codage si elle est versionnée dans configs/."""
-        c = self.cfg
         candidates = [
             Path(__file__).resolve().parents[3] / "configs" / "grille_dictee_2015.json",
             Path("configs/grille_dictee_2015.json"),
@@ -179,10 +174,14 @@ class PipelineRunner:
 
         models = self._build_models()
         tracer = trace.get_client()
-        session = tracer.start_as_current_session(
-            name=self.run_name,
-            metadata={"approach": c.approach, "dataset": c.dataset, "limit": c.limit},
-        ) if trace.tracing_enabled() else None
+        session = (
+            tracer.start_as_current_session(
+                name=self.run_name,
+                metadata={"approach": c.approach, "dataset": c.dataset, "limit": c.limit},
+            )
+            if trace.tracing_enabled()
+            else None
+        )
 
         records: list[dict] = []
         use_threads = c.concurrency > 1 and c.approach in ("end2end", "two_stage")
@@ -234,5 +233,12 @@ class PipelineRunner:
                 f"  WER strict   = {metrics.get('wer_strict')}\n"
                 f"  CER tolérant = {metrics.get('cer_tolerant')}"
             )
-        print(f"  prédictions : {pred_path}\n  métriques   : {metrics_path}\n  config      : {cfg_path}")
+        print(
+            "  prédictions : "
+            f"{pred_path}\n"
+            "  métriques   : "
+            f"{metrics_path}\n"
+            "  config      : "
+            f"{cfg_path}"
+        )
         return {"records": records, "metrics": metrics, "outputs": str(self.out_dir)}

@@ -12,7 +12,8 @@ from __future__ import annotations
 
 # Cache de modèles chargés (par identifiant HF + device) : évite de recharger
 # les poids à chaque run dans le même processus.
-_MODEL_CACHE: dict[tuple[str, str], "tuple"] = {}
+# Valeur : tuple ``(processor, model)``.
+_MODEL_CACHE: dict[tuple[str, str], tuple] = {}
 
 
 def _load_trocr(hf_id: str, device: str):

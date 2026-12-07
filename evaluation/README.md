@@ -1,17 +1,18 @@
 # Evaluation automatique de dictée pour des élèves de primaire.
  
-Ce projet est la continuation d'un projet existant fait par 
-(Il faut préciser en quoi je me base sur le projet deja existant, demander conseils)
- 
-Ce projet est, comme son prédécesseur, une collaboration **DEPP x SSP Lab (Insee)** destiné à tester des méthodes de correction automatiques en particulier, ici, sur la correction de l'évaluation nationale "Repères" pour des élèves de primaire. En particulier, nous traiterons ici dans un premier temps la correction de la dictée.
+Ce projet reprend les conventions et les décisions du projet précédent
+(`InseeFrLab/evaluation_dictee`) et poursuit la collaboration **DEPP × SSP Lab
+(Insee)** : il teste des méthodes de codage automatique des items d'une dictée
+manuscrite, dans le cadre de l'évaluation nationale « Repères » pour des élèves
+de primaire (CM2).
  
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
- 
-Les conventions et les décisions du projet précédent ont été conservées.
+
 > **Documentation** — le site Quarto (contexte, décisions méthodologiques et
 > conventions) est à venir ; en attendant, ce README et
-> [`configs/README.md`](configs/README.md) font référence.
+> [`configs/README.md`](configs/README.md) font référence. Le guide de
+> contribution et les bonnes pratiques de code sont dans [`../AGENTS.md`](../AGENTS.md).
 
 ## Comment exécuter le code
 
@@ -218,8 +219,8 @@ nécessitent un échantillon de dictées 2015 transcrit et découpé à la main 
 ### Installation du repo et des dépendances du projet
  
 ```bash
-git clone https://github.com/InseeFrLab/evaluation_dictee.git
-cd evaluation_dictee/evaluation   # le code est dans ce sous-dossier
+git clone https://github.com/loumock/evaluation_dictee_two_step.git
+cd evaluation_dictee_two_step/evaluation   # le code est dans ce sous-dossier
 uv sync            # dépendances + groupe dev + mode éditable (imports evaluation_dictee)
 ```
  

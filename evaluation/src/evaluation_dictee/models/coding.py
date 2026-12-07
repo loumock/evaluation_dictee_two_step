@@ -58,7 +58,7 @@ def _item_spans(items: list[dict], norm_fn) -> tuple[str, list[tuple[dict, tuple
     full = " ".join(p for p in parts if p)
     pairs: list[tuple[dict, tuple[int, int]]] = []
     pos = 0
-    for it, p in zip(items, parts):
+    for it, p in zip(items, parts, strict=True):
         if not p:
             continue  # item sans mot attendu : rien à aligner
         start = full.find(p, pos)
@@ -70,21 +70,21 @@ def _item_spans(items: list[dict], norm_fn) -> tuple[str, list[tuple[dict, tuple
 
 
 def _hyp_span(opcodes: list, a: int, b: int) -> tuple[int, int]:
-    """Replié l'interval attendu ``[a, b)`` sur la transcription via l'alignement.
+    """Replie l'intervalle attendu ``[a, b)`` sur la transcription via l'alignement.
 
     Args:
         opcodes: opcodes de :meth:`difflib.SequenceMatcher.get_opcodes`.
-        a, b: bornes de l'interval dans le texte attendu (normalisé).
+        a, b: bornes de l'intervalle dans le texte attendu (normalisé).
 
     Returns:
-        (debut, fin) de l'interval correspondant dans la transcription.
-        Un interval « delete » (omission) se replie sur un interval vide.
+        (debut, fin) de l'intervalle correspondant dans la transcription.
+        Un intervalle « delete » (omission) se replie sur un intervalle vide.
     """
     j0: int | None = None
     j1: int | None = None
     for tag, i0, i1, k0, k1 in opcodes:
         if i1 <= a or i0 >= b:
-            continue  # pas de chevauchement avec l'interval de l'item
+            continue  # pas de chevauchement avec l'intervalle de l'item
         if tag == "equal":
             # Recouper le chevauchement (l'offset dans le bloc i0..i1).
             k0 += max(a, i0) - i0
@@ -109,7 +109,7 @@ def align_items(transcription: str, grid: dict, norm_fn=metrics.norm_tolerant) -
 
     Returns:
         Liste de codes par item : ``{"id", "attendu", "transcrit", "code",
-        "source"}``. ``source`` vaut ``"ok"``, ``"faute_connie"`` ou
+        "source"}``. ``source`` vaut ``"ok"``, ``"faute_connue"`` ou
         ``"hors_grille"`` (à renvoyer au LLM en mode hybrid).
     """
     items = grid.get("items", [])
@@ -128,7 +128,7 @@ def align_items(transcription: str, grid: dict, norm_fn=metrics.norm_tolerant) -
         if transcrit == norm_fn(attendu):
             code, source = 0, "ok"
         elif transcrit in known:
-            code, source = known[transcrit], "faute_connie"
+            code, source = known[transcrit], "faute_connue"
         elif not transcrit:
             code, source = 1, "omission"
         else:
@@ -166,7 +166,7 @@ def code_with_llm(model, transcription: str, grid: dict) -> list[dict]:
     prompt = (
         "Voici la transcription d'une dictée d'élève et la grille de codage. "
         "Pour chaque item, donne le code (voir grille). Réponds uniquement "
-        "avec du JSON : {\"items\": [{\"id\": .., \"code\": ..}, ...]}.\n"
+        'avec du JSON : {"items": [{"id": .., "code": ..}, ...]}.\n'
         f"Transcription :\n{transcription}\n\n"
         f"Grille : {json.dumps(grid, ensure_ascii=False)}"
     )
@@ -192,7 +192,9 @@ class AlignmentCoder:
 
     mode = "alignment"
 
-    def code_page(self, transcription: str, reference: str | None = None, grid: dict | None = None) -> dict:
+    def code_page(
+        self, transcription: str, reference: str | None = None, grid: dict | None = None
+    ) -> dict:
         if grid is not None:
             codes = align_items(transcription, grid)
             return {"kind": "items", "codes": codes}

@@ -67,7 +67,7 @@ def evaluate_page(record: dict) -> dict:
     ref_t, hyp_t = norm_tolerant(record["reference"]), norm_tolerant(record["hypothesis"])
     sub, dele, ins = sdi_counts(ref_s, hyp_s)
     n = max(len(ref_s), 1)
-    ref_lines = [l for l in record["reference"].splitlines() if l.strip()]
+    ref_lines = [line for line in record["reference"].splitlines() if line.strip()]
     return {
         "cer_strict": error_rate(ref_s, hyp_s),
         "wer_strict": error_rate(" ".join(ref_s.split()), " ".join(hyp_s.split())),

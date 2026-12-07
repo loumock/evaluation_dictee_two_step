@@ -174,7 +174,9 @@ class DataAccess:
         annotations: str | None = None,
     ):
         if dataset not in DATA_ROOTS:
-            raise ValueError(f"jeu de données inconnu : {dataset!r} (attendu : {tuple(DATA_ROOTS)})")
+            raise ValueError(
+                f"jeu de données inconnu : {dataset!r} (attendu : {tuple(DATA_ROOTS)})"
+            )
         root = DATA_ROOTS[dataset]
         self.dataset = dataset
         self.scans = scans or root["scans"]
@@ -194,7 +196,9 @@ class DataAccess:
             return [(i, scans[i], self.annotations) for i in sorted(scans)]
 
         scans = {Path(p).stem: p for p in _find(self.scans) if p.lower().endswith(SCAN_EXTS)}
-        anns = {Path(p).stem: p for p in _find(self.annotations) if p.lower().endswith(ANNOTATION_EXTS)}
+        anns = {
+            Path(p).stem: p for p in _find(self.annotations) if p.lower().endswith(ANNOTATION_EXTS)
+        }
         ids = sorted(set(scans) & set(anns))
         if not ids:
             raise FileNotFoundError(

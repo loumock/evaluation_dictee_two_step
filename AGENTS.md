@@ -6,6 +6,12 @@
 > commandes, dépendances) DOIT être accompagnée, **dans le même commit**, d'une
 > mise à jour de la section correspondante de ce fichier. Un `AGENTS.md`
 > obsolète est considéré comme un **bug** au même titre qu'un crash.
+>
+> **Transcrire les nouvelles règles au fur et à mesure** : chaque convention
+> découverte ou imposée — décision de design, piège contourné, nouvel outil,
+> règle de CI, feedback de revue — est ajoutée **dans le même commit**, dans la
+> section qui lui correspond. On n'attend pas une refonte : ce fichier est la
+> mémoire vivante du projet et s'alimente en continu.
 
 ---
 
@@ -36,7 +42,7 @@ evaluation_dictee_two_step/
 │                          propre venv `htr-kraken`, sans imports du package
 └── evaluation/          ← LA PARTIE PRINCIPALE (toutes les commandes s'y exécutent)
     ├── README.md        ← doc détaillée + section « Comment exécuter le code »
-    ├── pyproject.toml   ← projet uv ; extras : htr, notebooks, website, tracing
+    ├── pyproject.toml   ← projet uv ; extras : htr, notebooks, website, tracing ; groupe dev (ruff, pytest)
     ├── .env.example     ← gabarit des variables d'environnement (secrets)
     ├── configs/         ← une expérience = un YAML (3 exemples commentés)
     ├── scripts/opencode_chrono.py   ← garde-fous/chrono des commandes longues (stdlib seule)
@@ -64,6 +70,9 @@ evaluation_dictee_two_step/
 ```bash
 cd evaluation
 uv sync [--extra htr]      # base ; +torch/transformers/kraken pour three_stage
+uv sync --group dev        # outils de dev : ruff (lint/format), pytest
+uv run ruff check .        # style — à faire avant chaque commit
+uv run ruff format .       # formatage
 uv run evaluation-dictee --list-models
 uv run evaluation-dictee --config configs/three_stage_scoledit.yaml --dry-run
 uv run evaluation-dictee --config configs/three_stage_scoledit.yaml --limit 5
@@ -124,7 +133,41 @@ evaluation-dictee (cli.py)
    S3 transparent) — ne pas court-circuiter ce chargeur.
 7. **Les données ne quittent jamais le SSP Cloud** (pas de scp/rsync/upload).
 
-## 6. Conventions de données
+## 6. Bonnes pratiques générales du code
+
+Conventions à respecter pour **tout** code du dépôt (package, scripts, tests).
+Le style fait référence : **ruff** (config dans `evaluation/pyproject.toml`), à
+vérifier avant chaque commit (`uv run ruff check .` / `uv run ruff format .`).
+
+- **Docstring obligatoire** sur tout module, toute classe et toute fonction
+  publique, au format Google (résumé + `Args`/`Returns`/`Raises`), en français.
+  Expliquer le *pourquoi* et les invariants, pas le *quoi* évident.
+- **Lignes ≤ 100 caractères**, pas d'espaces en fin de ligne. Pas de code mort
+  ni de `TODO` sans date.
+- **Nommage** : `snake_case` (fonctions/variables), `PascalCase` (classes),
+  `CONSTANTS` en MAJUSCULES pour les constantes de module. Pas de variables
+  ambiguës (`l` → `line`, `I` → `index`).
+- **Types** : annoter les signatures de fonctions et les attributs de classe ;
+  `from __future__ import annotations` est actif partout.
+- **Imports** : triés (isort), regroupés (futur → stdlib → tiers → local), sans
+  import inutilisé. Les imports lourds (torch, transformers, kraken) restent
+  **différés** au premier usage, jamais au niveau module : la CLI
+  (`--list-models`, `--dry-run`) doit tourner sans dépendances GPU.
+- **Erreurs** : lever une exception explicite (`ValueError`, `RuntimeError`,
+  `FileNotFoundError`) avec un message lisible en français qui dit *ce qu'il
+  faut faire* ; jamais de `except:` nu ni de silencing de l'erreur.
+- **Composants optionnels** (traçage, exports) ne doivent **jamais** faire
+  planter le run : les envelopper dans `try/except` + avertissement sur `stderr`.
+- **Extensibilité** : un nouveau modèle = une entrée dans `registry.py` (+ un
+  chargeur dans `models/`), jamais un nom de modèle codé en dur dans le runner
+  ou la CLI.
+- **Données & secrets** : données via `DataAccess` ; secrets via variables
+  d'environnement (voir section 5).
+- **Pas de duplication** : si une logique est reprise deux fois, l'extraire.
+  Seule exception tolérée : les notebooks, qui dupliquent volontairement pour
+  rester autonomes et reproductibles hors dépôt.
+
+## 7. Conventions de données
 
 - Jeux (noms fixes, `config.DATASETS` / `data.DATA_ROOTS`) : `scoledit-cm2`, `dictee-2015`.
 - S3 : `s3://projet-production-ecrits-depp/scoledit/{scans,annotation}/CM2` ;
@@ -143,7 +186,7 @@ evaluation-dictee (cli.py)
   syntaxe / autre ; `simplifiee` = `0/1/9` (3/4/5/9 → 9). `code_complet` conserve
   le code non aplati dans la sortie.
 
-## 7. Pièges connus
+## 8. Pièges connus
 
 - Avertissements Kraken (`Polygonizer failed` en blla, `Too many connected
   components` en legacy) : **non bloquants**, attendus sur l'écriture manuscrite.
@@ -159,7 +202,7 @@ evaluation-dictee (cli.py)
 - Python 3.12 recommandé en GPU (kraken/torch ne suivent pas toujours le dernier
   Python).
 
-## 8. Comment vérifier un changement
+## 9. Comment vérifier un changement
 
 1. Rapide (sans GPU/S3) :
    `uv run evaluation-dictee --list-models` puis `--dry-run` sur les 3 YAML de `configs/`.
@@ -172,10 +215,15 @@ evaluation-dictee (cli.py)
 3. Le run réel (kraken + TrOCR + S3) n'est exécutable que sur une machine GPU du
    SSP Cloud avec `--extra htr`.
 
-## 9. Maintenance de ce fichier
+## 10. Maintenance de ce fichier
 
 - Toute évolution du code → mise à jour de la section correspondante **dans le même
   commit** (règle d'or en tête de fichier).
+- **Transcrire les nouvelles règles au fur et à mesure** : dès qu'une convention
+  nouvelle émerge (décision de design, piège contourné, outil ajouté, règle de
+  CI, feedback de revue), l'ajouter dans le même commit dans la section qui lui
+  correspond — section 6 pour les conventions de code, section 8 pour les pièges,
+  etc. Ce fichier est la mémoire vivante du projet : on l'alimente en continu.
 - Si une info devient incertaine, la marquer `TODO (date) : …` plutôt que de la
   laisser fausse.
 - Si la structure du dépôt change (dossiers, points d'entrée), mettre à jour

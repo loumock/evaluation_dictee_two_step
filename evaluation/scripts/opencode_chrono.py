@@ -203,9 +203,7 @@ def estimer_duree(commande: str, historique: list[dict], nb_max: int = 5) -> flo
         été mesurée avec succès.
     """
     durees = [
-        m["duree_s"]
-        for m in historique
-        if m.get("commande") == commande and m.get("code") == 0
+        m["duree_s"] for m in historique if m.get("commande") == commande and m.get("code") == 0
     ][-nb_max:]
     return statistics.median(durees) if durees else None
 
@@ -392,10 +390,7 @@ def cmd_historique(args: argparse.Namespace) -> int:
         print("aucune mesure")
         return 0
     for m in mesures:
-        print(
-            f"{m['date']}  {formater_duree(m['duree_s']):>12}  "
-            f"code={m['code']}  {m['commande']}"
-        )
+        print(f"{m['date']}  {formater_duree(m['duree_s']):>12}  code={m['code']}  {m['commande']}")
     return 0
 
 

@@ -42,6 +42,13 @@ tracing = [
     "langfuse>=2.0",
 ]
 
+# Outils de développement (linting, formatage, tests) — n'ajoute rien au runtime.
+[dependency-groups]
+dev = [
+    "ruff>=0.4",
+    "pytest>=8.0",
+]
+
 [project.scripts]
 evaluation-dictee = "evaluation_dictee.cli:main"
 
@@ -51,3 +58,31 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/evaluation_dictee"]
+
+# ----------------------------------------------------------------------
+# Outils de qualité du code — `uv run ruff check .` / `uv run ruff format .`
+# ----------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle (erreurs)
+    "W",   # pycodestyle (warnings)
+    "F",   # pyflakes (imports inutilisés, variables non définies, …)
+    "I",   # isort (ordre et regroupement des imports)
+    "UP",  # pyupgrade (syntaxe moderne)
+    "B",   # flake8-bugbear (patterns potentiellement bug)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["E501"]  # garde-fous : lignes volontairement longues
+
+[tool.ruff.lint.isort]
+known-first-party = ["evaluation_dictee"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -12,7 +12,7 @@ sa seule config.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields, asdict
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 import yaml
@@ -37,26 +37,26 @@ class RunConfig:
     dataset: str = "scoledit-cm2"
 
     # Modèles (noms du registre).
-    vision_model: str | None = None      # end2end / two_stage
-    segmenter: str | None = None         # three_stage
-    segment_preset: str | None = None    # three_stage (preset Kraken)
-    transcriber: str | None = None       # two_stage / three_stage
+    vision_model: str | None = None  # end2end / two_stage
+    segmenter: str | None = None  # three_stage
+    segment_preset: str | None = None  # three_stage (preset Kraken)
+    transcriber: str | None = None  # two_stage / three_stage
 
     # Étape 3 — codage.
     coding_mode: str = "alignment"
-    coding_model: str | None = None      # si coding_mode = llm / hybrid
+    coding_model: str | None = None  # si coding_mode = llm / hybrid
     grid_scheme: str = "simplifiee"
 
     # Données / exécution.
-    limit: int | None = 10               # None = tout le corpus
+    limit: int | None = 10  # None = tout le corpus
     seed: int = 0
-    scans: str | None = None             # dossier de scans (S3 ou local), sinon défaut du jeu
-    annotations: str | None = None       # annotations (Scoledit) / codes experts (dictée)
-    device: str = "auto"                 # auto | cuda | cpu
+    scans: str | None = None  # dossier de scans (S3 ou local), sinon défaut du jeu
+    annotations: str | None = None  # annotations (Scoledit) / codes experts (dictée)
+    device: str = "auto"  # auto | cuda | cpu
     concurrency: int = 1
     out_dir: str = "~/htr_kraken_outputs"
-    run_name: str | None = None          # None = dérivé des modèles
-    config_path: str | None = None       # YAML de base, si fourni
+    run_name: str | None = None  # None = dérivé des modèles
+    config_path: str | None = None  # YAML de base, si fourni
 
     def resolved_device(self) -> str:
         """Device effectif : ``auto`` -> cuda si disponible, sinon cpu."""
@@ -190,8 +190,7 @@ def _validate(cfg: RunConfig) -> None:
         if spec is None:
             connus = ", ".join(sorted(m.name for m in registry.list_models(kind)))
             raise ValueError(
-                f"Modèle inconnu : {name!r} (modèles {kind} : {connus}). "
-                "Voir --list-models."
+                f"Modèle inconnu : {name!r} (modèles {kind} : {connus}). Voir --list-models."
             )
         if spec.kind != kind:
             raise ValueError(f"le modèle {name!r} est un {spec.kind!r}, pas un {kind!r}")
@@ -247,9 +246,7 @@ def resolve(yaml_data: dict | None = None, cli: dict | None = None) -> RunConfig
         try:
             cfg.approach = infer_approach(cfg)
         except ValueError as exc:
-            raise ValueError(
-                f"{exc} — et aucune approche explicite (--approach) fournie."
-            ) from exc
+            raise ValueError(f"{exc} — et aucune approche explicite (--approach) fournie.") from exc
     else:
         cfg.approach = explicit
 

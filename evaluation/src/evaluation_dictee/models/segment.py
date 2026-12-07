@@ -59,9 +59,7 @@ class KrakenSegmenter:
 
         self._blla = blla
         self._pageseg = pageseg
-        self._model = (
-            vgsl.TorchVGSLModel.load_model(seg_model) if seg_model else None
-        )
+        self._model = vgsl.TorchVGSLModel.load_model(seg_model) if seg_model else None
 
     # ------------------------------------------------------------------
     def _binarize(self, im, thr: int = 160):
@@ -86,23 +84,27 @@ class KrakenSegmenter:
                 no_hlines=p.get("no_hlines", True),
             )
         lines: list[Line] = []
-        for l in seg.lines:
-            boundary = getattr(l, "boundary", None)
-            baseline = getattr(l, "baseline", None)
+        for line in seg.lines:
+            boundary = getattr(line, "boundary", None)
+            baseline = getattr(line, "baseline", None)
             if boundary:
                 poly = [(float(x), float(y)) for x, y in boundary]
-                xs, ys = zip(*poly)
+                xs = [pt[0] for pt in poly]
+                ys = [pt[1] for pt in poly]
                 bbox = (min(xs), min(ys), max(xs), max(ys))
-                y = float(np.mean([pt[1] for pt in baseline])) if baseline else (bbox[1] + bbox[3]) / 2
+                if baseline:
+                    y = float(np.mean([pt[1] for pt in baseline]))
+                else:
+                    y = (bbox[1] + bbox[3]) / 2
             else:
-                bbox = tuple(float(v) for v in l.bbox)
+                bbox = tuple(float(v) for v in line.bbox)
                 poly = None
                 y = (bbox[1] + bbox[3]) / 2
             w, h = bbox[2] - bbox[0], bbox[3] - bbox[1]
             if h < p.get("min_line_height", 0) or w < p.get("min_line_width", 0):
                 continue
             lines.append(Line(bbox=bbox, y=y, polygon=poly))
-        return sorted(lines, key=lambda l: l.y)
+        return sorted(lines, key=lambda ln: ln.y)
 
     def crop(self, im, line: Line):
         """Découpe l'image d'une ligne (marge + masque optionnel des voisins).

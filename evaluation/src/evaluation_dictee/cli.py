@@ -17,11 +17,13 @@ Tout run passe par un :class:`~evaluation_dictee.config.RunConfig` résolu
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
-from . import __version__, config as config_mod, registry
+import yaml
+
+from . import __version__, registry
+from . import config as config_mod
 from .envfix import prepare_environment
 
 BANNER = """
@@ -169,9 +171,7 @@ def interactive_prompt() -> dict:
     if cli["limit"] <= 0:
         cli["limit"] = None
     cli["seed"] = _ask_int(" 9. Graine (reproductibilité) :", 0)
-    cli["device"] = _ask_choice(
-        " 10. Device :", ["auto", "cuda", "cpu"], default="auto"
-    )
+    cli["device"] = _ask_choice(" 10. Device :", ["auto", "cuda", "cpu"], default="auto")
     cli["concurrency"] = _ask_int(" 11. Concurrence (copies en parallèle) :", 1)
     cli["out_dir"] = _ask(" 12. Dossier de sortie :", default="~/htr_kraken_outputs")
     return cli
@@ -202,15 +202,19 @@ def print_models() -> None:
 
 def print_summary(cfg: config_mod.RunConfig) -> None:
     """Résumé lisible de la config résolue (avant exécution ou --dry-run)."""
+    codage = f"codage         : {cfg.coding_mode}" + (
+        f" [{cfg.coding_model}]" if cfg.coding_model else ""
+    )
     runner_stages = {
         "three_stage": [
-            f"segmentation   : {cfg.segmenter}" + (f" ({cfg.segment_preset})" if cfg.segment_preset else ""),
+            f"segmentation   : {cfg.segmenter}"
+            + (f" ({cfg.segment_preset})" if cfg.segment_preset else ""),
             f"transcription  : {cfg.transcriber}",
-            f"codage         : {cfg.coding_mode}" + (f" [{cfg.coding_model}]" if cfg.coding_model else ""),
+            codage,
         ],
         "two_stage": [
             f"transcription  : {cfg.transcriber or cfg.vision_model}",
-            f"codage         : {cfg.coding_mode}" + (f" [{cfg.coding_model}]" if cfg.coding_model else ""),
+            codage,
         ],
         "end2end": [f"vision         : {cfg.vision_model}"],
     }
@@ -220,7 +224,8 @@ def print_summary(cfg: config_mod.RunConfig) -> None:
     for line in runner_stages[cfg.approach]:
         print(f" {line}")
     print(f" Grille : {cfg.grid_scheme}")
-    print(f" Résultats : {cfg.limit if cfg.limit is not None else 'tout le corpus'} pages (seed {cfg.seed})")
+    limite = cfg.limit if cfg.limit is not None else "tout le corpus"
+    print(f" Résultats : {limite} pages (seed {cfg.seed})")
     print(f" Device : {cfg.device} | concurrence : {cfg.concurrency}")
     print(f" Sortie : {Path(cfg.out_dir).expanduser()}")
     print("=" * 60)
@@ -238,23 +243,38 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    p.add_argument("--list-models", action="store_true", help="liste les modèles du registre et quitte")
+    p.add_argument(
+        "--list-models", action="store_true", help="liste les modèles du registre et quitte"
+    )
     p.add_argument("--interactive", action="store_true", help="force le mode interactif")
 
     g = p.add_argument_group("choix du pipeline")
-    g.add_argument("--approach", choices=list(config_mod.APPROACHES), default=None,
-                   help="pipeline (sinon déduite des modèles)")
-    g.add_argument("--dataset", choices=list(config_mod.DATASETS), default=None,
-                   help="jeu de données")
+    g.add_argument(
+        "--approach",
+        choices=list(config_mod.APPROACHES),
+        default=None,
+        help="pipeline (sinon déduite des modèles)",
+    )
+    g.add_argument(
+        "--dataset", choices=list(config_mod.DATASETS), default=None, help="jeu de données"
+    )
     g.add_argument("--vision-model", default=None, help="VLM servi (end2end / two_stage)")
     g.add_argument("--segmenter", default=None, help="segmenteur de lignes (three_stage)")
     g.add_argument("--segment-preset", default=None, help="preset Kraken (ex. blla_default)")
     g.add_argument("--transcriber", default=None, help="HTR (two_stage / three_stage)")
-    g.add_argument("--coding-mode", choices=list(config_mod.CODING_MODES), default=None,
-                   help="mode de codage (étape 3)")
+    g.add_argument(
+        "--coding-mode",
+        choices=list(config_mod.CODING_MODES),
+        default=None,
+        help="mode de codage (étape 3)",
+    )
     g.add_argument("--coding-model", default=None, help="LLM servi si coding-mode = llm/hybrid")
-    g.add_argument("--grid-scheme", choices=list(config_mod.GRID_SCHEMES), default=None,
-                   help="schéma de la grille")
+    g.add_argument(
+        "--grid-scheme",
+        choices=list(config_mod.GRID_SCHEMES),
+        default=None,
+        help="schéma de la grille",
+    )
 
     g2 = p.add_argument_group("données / exécution")
     g2.add_argument("--limit", type=int, default=None, help="nombre de pages (0 = tout)")
@@ -319,7 +339,7 @@ def main(argv: list[str] | None = None) -> int:
     # YAML de base (optionnel).
     yaml_data = None
     if args.config:
-        yaml_data = __import__("yaml").safe_load(Path(args.config).expanduser().read_text(encoding="utf-8"))
+        yaml_data = yaml.safe_load(Path(args.config).expanduser().read_text(encoding="utf-8"))
         print(f"[config] base : {args.config}")
 
     try:
@@ -346,8 +366,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # Confirmation avant un run long (tous les corpus) — sautée en non-TTY.
-    if cfg.limit is None and sys.stdin.isatty() and not _ask_yes_no(
-        "\nTraiter TOUT le corpus ?", default=False
+    if (
+        cfg.limit is None
+        and sys.stdin.isatty()
+        and not _ask_yes_no("\nTraiter TOUT le corpus ?", default=False)
     ):
         print("annulé.")
         return 1
