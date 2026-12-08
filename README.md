@@ -55,6 +55,22 @@ uv run evaluation-dictee --config configs/three_stage_scoledit.yaml --limit 5
 **Documentation complète** (installation, secrets, options, sorties, design
 méthodologique) : [`evaluation/README.md`](evaluation/README.md).
 
+## Annotation manuelle
+
+Le package `evaluation_dictee.annotate` est un outil web local pour annoter les
+copies : découpage en lignes + transcription. Produit des données de référence
+pour le fine-tuning (segmentation + HTR). Aucune dépendance externe (stdlib +
+HTML/JS vanilla).
+
+```bash
+cd evaluation
+uv run python -m evaluation_dictee.annotate --dataset scoledit-cm2 --port 8080
+# → ouvrir http://localhost:8080
+```
+
+Doc détaillée :
+[`evaluation/src/evaluation_dictee/annotate/README.md`](evaluation/src/evaluation_dictee/annotate/README.md).
+
 ## Fine-tuning de la reconnaissance
 
 Le package `evaluation_dictee.finetune` fine-tune TrOCR / Kraken sur Scoledit :

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Annotation — Dictées manuscrites</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Barre de navigation supérieure -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1>Annotation</h1>
+      <span id="dataset-label" class="badge"></span>
+    </div>
+    <div class="topbar-center">
+      <button id="btn-prev" class="btn" title="Page précédente (←)">← Préc.</button>
+      <span id="page-indicator" class="page-indicator"></span>
+      <button id="btn-next" class="btn" title="Page suivante (→)">Suiv. →</button>
+      <input id="page-jump" class="input-jump" type="number" min="0" placeholder="n°" />
+      <button id="btn-jump" class="btn btn-small">Aller</button>
+    </div>
+    <div class="topbar-right">
+      <span id="progress" class="progress-label"></span>
+      <button id="btn-export-pairs" class="btn btn-export" title="Exporter au format paires (HTR)">Export paires</button>
+      <button id="btn-export-kraken" class="btn btn-export" title="Exporter au format Kraken path mode">Export Kraken</button>
+      <button id="btn-export-ref" class="btn btn-export" title="Exporter au format référence TEI">Export réf.</button>
+    </div>
+  </header>
+
+  <!-- Zone principale : image + panneau latéral -->
+  <main class="main">
+    <!-- Panneau image -->
+    <section class="image-panel">
+      <div class="image-container" id="image-container">
+        <img id="page-image" src="" alt="Copie manuscrite" />
+        <canvas id="line-canvas"></canvas>
+      </div>
+      <div class="image-controls">
+        <button id="btn-zoom-in" class="btn btn-small" title="Zoom +">+</button>
+        <button id="btn-zoom-out" class="btn btn-small" title="Zoom −">−</button>
+        <button id="btn-zoom-fit" class="btn btn-small" title="Ajuster">⊡</button>
+        <button id="btn-add-line" class="btn btn-add" title="Ajouter une ligne (A)">+ Ligne</button>
+        <span id="zoom-level" class="zoom-label"></span>
+      </div>
+    </section>
+
+    <!-- Panneau latéral : liste des lignes -->
+    <aside class="lines-panel">
+      <div class="lines-header">
+        <h2>Lignes <span id="line-count" class="badge"></span></h2>
+        <div class="lines-actions">
+          <button id="btn-remove-selected" class="btn btn-small btn-danger" title="Supprimer la ligne sélectionnée (Suppr)">✕</button>
+          <button id="btn-clear" class="btn btn-small btn-danger" title="Tout effacer">Tout effacer</button>
+        </div>
+      </div>
+      <div class="lines-list" id="lines-list">
+        <!-- Les lignes sont injectées ici par JS -->
+      </div>
+      <div class="lines-footer">
+        <button id="btn-save" class="btn btn-save" title="Sauvegarder (Ctrl+S)">💾 Sauvegarder</button>
+        <span id="save-status" class="save-status"></span>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Bandeau d'aide -->
+  <footer class="helpbar">
+    <span><kbd>←</kbd>/<kbd>→</kbd> navigation</span>
+    <span><kbd>A</kbd> ajouter une ligne</span>
+    <span><kbd>Suppr</kbd> supprimer la ligne</span>
+    <span><kbd>Ctrl+S</kbd> sauvegarder</span>
+    <span>Glisser les bords d'une ligne pour l'ajuster</span>
+    <span>Cliquer sur une ligne pour la sélectionner</span>
+  </footer>
+
+  <!-- Modal d'export -->
+  <div id="modal-export" class="modal hidden">
+    <div class="modal-content">
+      <h3>Export</h3>
+      <p>Choisissez le format et le dossier de sortie :</p>
+      <div class="modal-form">
+        <label>Format :
+          <select id="export-format">
+            <option value="pairs">Paires HTR (line_*.png + pairs.jsonl)</option>
+            <option value="kraken">Kraken path mode (line_*.png + .gt.txt + .lst)</option>
+            <option value="reference">Référence TEI (JSON {"tei": ...})</option>
+          </select>
+        </label>
+        <label>Dossier de sortie :
+          <input id="export-dir" type="text" class="input" placeholder="~/annotations/export/pairs" />
+        </label>
+        <label>Dossier des scans (local) :
+          <input id="export-scans-dir" type="text" class="input" placeholder="(optionnel — chemins S3 non supportés)" />
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-export-go" class="btn btn-save">Exporter</button>
+        <button id="btn-export-cancel" class="btn">Annuler</button>
+      </div>
+      <div id="export-result" class="export-result"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

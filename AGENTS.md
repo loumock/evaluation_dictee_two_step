@@ -60,9 +60,12 @@ evaluation_dictee_two_step/
         │   ├── vision.py      ← ServedVisionModel (API OpenAI-compatible, stdlib)
         │   └── coding.py      ← codage alignment / llm / hybrid
         ├── pipeline/runner.py ← PipelineRunner : compose les stages, écrit les sorties
-        └── finetune/          ← fine-tuning TrOCR/Kraken (paires par alignement,
-                                 split par élève, entraînement, fidélité, archivage) ;
-                                 doc : finetune/README.md
+        ├── finetune/          ← fine-tuning TrOCR/Kraken (paires par alignement,
+        │                         split par élève, entraînement, fidélité, archivage) ;
+        │                         doc : finetune/README.md
+        └── annotate/          ← annotation manuelle (web : découpage en lignes +
+                                 transcription) ; exports paires/Kraken/TEI ;
+                                 doc : annotate/README.md
 ```
 
 ## 3. Environnement & commandes
@@ -85,6 +88,8 @@ uv run python -m evaluation_dictee.finetune.run_benchmark build-pairs …  # pai
 uv run python -m evaluation_dictee.finetune.run_benchmark split …        # par élève
 uv run python -m evaluation_dictee.finetune.run_benchmark baseline …     # avant tout
 uv run python -m evaluation_dictee.finetune.run_benchmark trocr …        # N graines
+# Annotation manuelle (découpage en lignes + transcription) :
+uv run python -m evaluation_dictee.annotate --dataset scoledit-cm2 --port 8080
 ```
 
 - `--list-models` et `--dry-run` tournent **sans** les extras GPU.
@@ -215,7 +220,29 @@ Règles durables du fine-tuning :
 - **Fidélité aux fautes** = métrique la plus importante : un HTR qui « corrige »
   silencieusement une faute efface la matière à coder (voir `finetune.fidelity`).
 
-## 8. Conventions de données
+## 8. Annotation manuelle (`annotate/`)
+
+Le package `src/evaluation_dictee/annotate/` (doc : `annotate/README.md`) est
+un outil web local pour annoter les copies : **découpage en lignes** +
+**transcription** de chaque ligne. Produit des données de référence pour le
+fine-tuning (segmentation + HTR).
+
+- **Aucune dépendance externe** : serveur HTTP en stdlib (`http.server`),
+  frontend HTML/JS vanilla.
+- **Stockage** : JSONL local (`~/annotations/<dataset>.jsonl` par défaut) —
+  hors dépôt, ne quitte jamais le SSP Cloud.
+- **Types alignés sur la pipeline** : `AnnotatedLine` reprend `Line.bbox`/`y`/
+  `polygon` + le `text` des paires ; `PageAnnotation` est exportable vers les
+  3 formats (paires HTR, path mode Kraken, référence TEI).
+- **Lancement** : `uv run python -m evaluation_dictee.annotate --dataset … --port 8080`
+  puis `http://localhost:8080`.
+- **Exports compatibles** : `export_pairs` → `finetune.pairs.load_pairs` ;
+  `export_kraken` → format `ketos train` ; `export_reference` →
+  `data.loaders.read_reference`.
+- **Pipeline d'usage** : annoter → exporter les paires → `run_benchmark split`
+  → `run_benchmark baseline` → entraînement.
+
+## 9. Conventions de données
 
 - Jeux (noms fixes, `config.DATASETS` / `data.DATA_ROOTS`) : `scoledit-cm2`, `dictee-2015`.
 - S3 : `s3://projet-production-ecrits-depp/scoledit/{scans,annotation}/CM2` ;
@@ -234,7 +261,7 @@ Règles durables du fine-tuning :
   syntaxe / autre ; `simplifiee` = `0/1/9` (3/4/5/9 → 9). `code_complet` conserve
   le code non aplati dans la sortie.
 
-## 9. Pièges connus
+## 10. Pièges connus
 
 - Avertissements Kraken (`Polygonizer failed` en blla, `Too many connected
   components` en legacy) : **non bloquants**, attendus sur l'écriture manuscrite.
@@ -250,20 +277,24 @@ Règles durables du fine-tuning :
 - Python 3.12 recommandé en GPU (kraken/torch ne suivent pas toujours le dernier
   Python).
 
-## 10. Comment vérifier un changement
+## 11. Comment vérifier un changement
 
 1. Rapide (sans GPU/S3) :
    `uv run evaluation-dictee --list-models` puis `--dry-run` sur les 3 YAML de `configs/`.
+   L'annotation : `uv run python -m evaluation_dictee.annotate --help` (vérifie
+   l'import du package sans dépendance GPU).
 2. De bout en bout sans GPU/S3 : corpus local synthétique (scans PNG + annotations
    JSON `{"tei": …}`) pointé via `data.scans`/`data.annotations` + **monkeypatch des
    classes `KrakenSegmenter` / `TrOCRTranscriber` dans le module
    `evaluation_dictee.pipeline.runner`** (elles y sont importées au niveau module)
    → `PipelineRunner(cfg).run()` ; vérifier `predictions.jsonl`, `metrics.json`,
    `config.yaml`, et le cas `uncoded` (dataset dictee-2015 sans grille).
+   L'annotation : lancer le serveur sur un corpus local (3+ PNG + JSON), vérifier
+   l'API (`/api/pages`, POST annotation, exports).
 3. Le run réel (kraken + TrOCR + S3) n'est exécutable que sur une machine GPU du
    SSP Cloud avec `--extra htr`.
 
-## 11. Maintenance de ce fichier
+## 12. Maintenance de ce fichier
 
 - Toute évolution du code → mise à jour de la section correspondante **dans le même
   commit** (règle d'or en tête de fichier).
