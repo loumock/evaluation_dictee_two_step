@@ -162,11 +162,18 @@ class AnnotateHandler(BaseHTTPRequestHandler):
         """POST /api/pages/<id>/annotation : sauvegarde une annotation.
 
         Body JSON :
-            {"page_id": "...", "student": "...", "source_image": "...",
+            {"student": "...",
              "lines": [{"bbox": [x0,y0,x1,y1], "y": 40.0, "text": "..."}],
              "meta": {...}}
+
+        Le ``source_image`` est rempli **par le serveur** à partir de la liste
+        des pages : c'est l'unique source fiable du chemin du scan, et c'est
+        ce champ que les exports utilisent pour retrouver l'image d'origine.
         """
         page_id = path.split("/")[3]
+        # Autorité du serveur : le chemin du scan d'origine (pas du client).
+        pair = next((p for p in self.pages if p[0] == page_id), None)
+
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length)
         try:
@@ -176,6 +183,8 @@ class AnnotateHandler(BaseHTTPRequestHandler):
             return
 
         data["page_id"] = page_id
+        if pair is not None:
+            data["source_image"] = pair[1]
         ann = PageAnnotation.from_dict(data)
         self.store.upsert(ann)
         self.store.save()

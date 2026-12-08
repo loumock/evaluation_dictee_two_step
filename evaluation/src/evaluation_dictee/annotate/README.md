@@ -121,6 +121,11 @@ uv run python -m evaluation_dictee.finetune.run_benchmark baseline \
 | GET | `/api/pages/<id>/annotation` | Annotation existante (ou null) |
 | POST | `/api/pages/<id>/annotation` | Sauvegarder une annotation |
 | GET | `/api/progress` | Statistiques de progression |
+
+> **Contrat de sauvegarde** : le champ `source_image` (chemin du scan
+> d'origine) est **rempli par le serveur** au POST — le client ne l'envoie pas.
+> C'est ce champ que les exports (`/api/export/…`) utilisent pour retrouver
+> l'image et découper les lignes.
 | GET | `/api/export/pairs?out_dir=…` | Export paires HTR |
 | GET | `/api/export/kraken?out_dir=…` | Export path mode Kraken |
 | GET | `/api/export/reference?out_dir=…` | Export référence TEI |
