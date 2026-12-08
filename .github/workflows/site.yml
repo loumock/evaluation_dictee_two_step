@@ -1,0 +1,80 @@
+name: Site
+
+# Construit le site Quarto (`website/`) et le publie sur GitHub Pages.
+#
+# Les pages RE-EXÉCUTENT leur code Python au rendu : elles relisent les
+# agrégats versionnés dans `website/data/` (métriques seules, AUCUNE donnée
+# d'élève) et recalculent tableaux et figures. Aucun pipeline n'est
+# réexécuté, aucun accès externe n'est nécessaire : le rendu est simple et
+# reproductible.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "evaluation/pyproject.toml"
+      - "evaluation/uv.lock"
+      - ".github/workflows/site.yml"
+  workflow_dispatch: # publication manuelle
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  construire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Bascule Pages en mode « GitHub Actions » (déploiement par artefact) :
+      # sans ça, si la source est restée sur « Deploy from a branch », le job
+      # de déploiement boucle puis échoue.
+      - name: Configurer Pages
+        uses: actions/configure-pages@v5
+
+      - name: Installer Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: "1.11.9" # même version qu'en local, pour un rendu identique
+
+      - name: Installer uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Installer Python et dépendances
+        run: |
+          uv python install 3.11
+          # `--extra website` apporte matplotlib et le noyau Jupyter dont le
+          # rendu a besoin ; les cellules lisent seulement website/data/.
+          cd evaluation
+          uv sync --extra website
+
+      - name: Rendre le site
+        # Depuis le projet uv (evaluation/) : les cellules Python tournent
+        # dans le venv (pandas, matplotlib, ipykernel).
+        run: |
+          cd evaluation
+          uv run quarto render ../website
+
+      - name: Préparer l'artefact Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/_site
+
+  deployer:
+    needs: construire
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
