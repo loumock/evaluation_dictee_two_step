@@ -37,15 +37,31 @@ aucun service externe (seuls les poids de modèles sont téléchargés depuis HF
 evaluation_dictee_two_step/
 ├── AGENTS.md            ← ce fichier
 ├── README.md            ← structure + démarrage rapide
-├── .gitignore           ← data/ et *.jsonl ignorés (sauf le paquet Python data/)
+├── .gitignore           ← data/ et *.jsonl ignorés (sauf le paquet Python data/
+│                          et les agrégats du site website/data/)
+├── .github/workflows/   ← CI : site.yml rend le site Quarto et publie GitHub Pages
 ├── notebooks/           ← exploration autonome (kraken_param_sweep, pipeline v2) :
 │                          propre venv `htr-kraken`, sans imports du package
+├── website/             ← site Quarto des RÉSULTATS (GitHub Pages) : les pages
+│                          relisent au rendu les agrégats versionnés de
+│                          website/data/ (métriques seules, aucune donnée
+│                          d'élève) ; _analyse.py = chargement + mise en forme ;
+│                          doc : website/data/README.md
 └── evaluation/          ← LA PARTIE PRINCIPALE (toutes les commandes s'y exécutent)
     ├── README.md        ← doc détaillée + section « Comment exécuter le code »
     ├── pyproject.toml   ← projet uv ; extras : htr, notebooks, website, tracing ; groupe dev (ruff, pytest)
     ├── .env.example     ← gabarit des variables d'environnement (secrets)
-    ├── configs/         ← une expérience = un YAML (3 exemples commentés)
-    ├── scripts/opencode_chrono.py   ← garde-fous/chrono des commandes longues (stdlib seule)
+    ├── configs/         ← une expérience = un YAML (3 exemples commentés) +
+    │                      comparaison_dictee2015/ (matrice 3 segmentations ×
+    │                      3 transcribeurs, 40 copies vote_400) ;
+    │                      doc : configs/comparaison_dictee2015/README.md
+    ├── scripts/
+    │   ├── opencode_chrono.py      ← garde-fous/chrono des commandes longues (stdlib seule)
+    │   ├── comparaison_run.py      ← wrapper runs dictée 2015 : batch HTR 64 +
+    │   │                             processeur emprunté à trocr-small-fr (en mémoire)
+    │   └── comparaison_metrics.py  ← agrégats dictée 2015 (CER/WER strict &
+    │                                 tolérant, SDI, temps, IC bootstrap) ;
+    │                                 --base <dossier runs/+ref/> [--out website/data]
     └── src/evaluation_dictee/
         ├── cli.py             ← point d'entrée `evaluation-dictee` (argparse + interactif)
         ├── config.py          ← RunConfig + résolveur (CLI > YAML > défauts) + approche déduite
@@ -90,9 +106,23 @@ uv run python -m evaluation_dictee.finetune.run_benchmark baseline …     # ava
 uv run python -m evaluation_dictee.finetune.run_benchmark trocr …        # N graines
 # Annotation manuelle (découpage en lignes + transcription) :
 uv run python -m evaluation_dictee.annotate --dataset scoledit-cm2 --port 8080
+# Comparaison segmenteurs × transcribeurs (machine GPU, --extra htr) :
+uv run python scripts/comparaison_run.py --config configs/comparaison_dictee2015/<cfg>.yaml
+uv run python scripts/comparaison_metrics.py --base <dossier de travail>            # → base/results/
+uv run python scripts/comparaison_metrics.py --base <dossier de travail> --out ../website/data
+# Site des résultats (Quarto ; rend les pages qui rechargent website/data/) :
+uv run quarto render ../website
 ```
 
 - `--list-models` et `--dry-run` tournent **sans** les extras GPU.
+- **Site Quarto** (`website/`, rendu `uv run quarto render ../website` depuis
+  `evaluation/`, ou GitHub Actions sur push de `main`) : les pages « Résultats »
+  **rechargent les agrégats** de `website/data/` au rendu — pour mettre à jour
+  le site, on réexporte les agrégats
+  (`comparaison_metrics.py --out ../website/data`) et on repousse ; on ne rend
+  **jamais** de figure ou de cellule en dur. Seul `--extra website` (ipykernel,
+  matplotlib) est requis pour le rendu. Le CI (`site.yml`) publie sur GitHub
+  Pages par artefact.
 - `end2end`/`two_stage` et codage `llm`/`hybrid` exigent llm.lab
   (`LLM_BASE_URL` + `LLM_API_KEY`) ; `three_stage` + `alignment` tourne en local (GPU).
 - Sorties dans `run.out_dir` (défaut `~/htr_kraken_outputs`) :

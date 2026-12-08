@@ -1,0 +1,55 @@
+---
+title: "Évaluation & métriques"
+---
+
+::: {.callout-tip}
+**À lire avant les résultats.** Chaque métrique est définie ici : ce qu'elle
+mesure, comment elle est calculée, et ce qu'il faut en retenir.
+:::
+
+## Ce qui est comparé
+
+Chaque run transcrit les 40 copies de l'échantillon commun. Sa transcription
+(hypothèse) est comparée **copie par copie** à la référence par vote de trois
+VLM (voir [Données & méthode](methode.html)). Deux gardes-fous garantissent
+l'égalité de périmètre entre tous les runs :
+
+- **Alignement d'en-tête** — la référence ne contient que le texte de la
+  dictée. On retire de l'hypothèse les lignes qui précèdent la première ligne
+  partageant un mot significatif avec la référence (en-tête de la feuille :
+  « Situation 9 / Dictée … »). Si aucune ligne ne chevauche, on ne retire rien.
+- **Références quasi vides exclues** — 7 copies ont une référence de 1–8
+  caractères (l'ensemble de VLM n'a pas pu les lire). Contre elles, un taux
+  d'erreur = distance / longueur de référence diverge : elles sont exclues
+  **de tous les runs** (traitement identique, documenté).
+
+## Les métriques
+
+| Métrique | Définition | Signal recherché |
+| --- | --- | --- |
+| **CER strict** | Distance de Levenshtein au niveau du caractère entre hypothèse et référence, normalisées *strictement* (NFC, apostrophes typographiques conservées, espaces, casse, accents), ÷ longueur de la référence. | Fidélité brute du texte lu. |
+| **CER tolérant** | Idem sur une normalisation *tolérante* (+ minuscules, sans accents ni ponctuation). | **Erreurs de fond** : ce qui reste d'erreur quand on ignore casse, accents et ponctuation — le plus proche de ce qui fausse un codage aval. |
+| **WER strict / tolérant** | Distance de Levenshtein au niveau du **mot** (un mot erroné = 1 erreur, quelle que soit sa longueur), ÷ nombre de mots de la référence. Même double normalisation strict / tolérant. | Erreur de mot : plus coûteuse pour un codage item par item qu'une erreur de caractère. |
+| **SDI** | Décomposition de l'alignement strict en taux de **s**ubstitution, **d**élétion (caractère de la référence non lu) et **i**nsértion (caractère ajouté), ÷ longueur de la référence. | **Nature** des erreurs : des suppressions ⇒ du contenu perdu (mauvais pour l'aval) ; des insertions ⇒ du contenu inventé (hallucination). |
+| **len_ratio** | Longueur de l'hypothèse ÷ longueur de la référence (normalisation stricte). | Détecteur de drame : ≫ 1 = hallucinations massives ; < 1 = omissions. |
+| **n_lines** | Nombre de lignes détectées par le segmenteur (moyenne par copie). | Comparaison des découpages entre presets. |
+| **t_seg / t_htr / t_total** | Temps de découpage (Kraken), de transcription (TrOCR) et total, en secondes par copie. | Coût de calcul des combinaisons. |
+
+> **Note de définition** : la primitive `error_rate` du paquet est au niveau
+> du caractère — son « WER » est en réalité un CER. Les WER publiés ici sont
+> de vrais WER au niveau du mot (`comparaison_metrics.word_error_rate`).
+
+## Intervalles de confiance
+
+Les moyennes par run sont accompagnées de leur **IC 95 % par bootstrap** :
+1 000 resamples avec remise des **40 copies** (les copies sont l'unité
+d'indépendance), percentile 2,5/97,5, graine 42. Avec 40 copies, les IC sont
+large : deux moyennes dont les IC se chevauchent ne diffèrent pas
+statistiquement ; deux IC **disjoints** signalent une différence robuste.
+
+## Temporalisation
+
+Les temps mesurés sont **indicatifs** : la matrice de 40 copies a tourné
+**2 runs en parallèle** sur une même H100 (batch 64). Ils se comparent entre
+combinaisons, pas en valeur absolue — seul le run de contrôle (394 copies,
+non sollicité, 12,8 s/copy) donne un temps de référence isolé.

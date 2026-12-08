@@ -1,0 +1,30 @@
+# Comparaison segmenteurs × transcribeurs — dictee-2015 (400 copies vote_400)
+# Référence de comparaison : transcription par vote de 3 VLM (voir ref/).
+# Les scans sont en local (téléchargés depuis S3) ; le CSV de codes experts
+# sert uniquement à l'appariement (jamais lu pour dictee-2015).
+approach: three_stage
+dataset: dictee-2015
+
+segmentation:
+  model: kraken-blla
+  preset: blla_default
+
+htr:
+  model: trocr-large-fr
+
+coding:
+  mode: alignment
+grid:
+  scheme: complete
+
+data:
+  limit: 40           # sous-échantillon déterministe (seed 0) des 400 copies
+  seed: 0
+  scans: /tmp/opencode/dictee2015/scans
+  annotations: s3://projet-production-ecrits-depp/resultat_dictee_2015.csv
+
+run:
+  device: cuda
+  concurrency: 1
+  out_dir: /tmp/opencode/dictee2015/runs
+  run_name: cmp_blla_default_trocr-large-fr

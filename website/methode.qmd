@@ -1,0 +1,83 @@
+---
+title: "Données & méthode"
+---
+
+## Jeu de données
+
+Le corpus **`dictee-2015`** regroupe **3 469 copies** de la dictée 2015 (CM2),
+fournies par la DEPP : scans bi-niveau 1 bit (G4, 1594×2044, ≈ 50 ko).
+La binarisation 1 bit détruit les nuances de gris, ce qui rend les accents
+particulièrement durs à lire — cause connue d'une part des erreurs de lecture.
+
+L'évaluation porte sur l'échantillon **`vote_400`** (400 copies possédant
+chacune une transcription de référence par vote), et plus précisément sur un
+**sous-échantillon déterministe de 40 copies** (graine 0, même échantillon
+pour toutes les combinaisons). Le run de contrôle
+`blla_default × large-en` a en plus été mené sur les 400 copies.
+
+## Référence de comparaison
+
+Pour chaque copie, la référence est la transcription par **vote majoritaire
+au niveau du mot** d'un ensemble de trois modèles vision :
+
+- `qwen3-8-27b`
+- `gemma4-26b-moe` (lecteur de base, en cas d'égalité)
+- `qwen3-6-35b-moe`
+
+C'est une **transcription machine de haute qualité** et non un texte humain :
+sur les 400 copies, **98 %** comportent au moins un mot lu différemment par
+les trois lecteurs, et **28,7 % des mots** sont contestés (non unanimes).
+Les métriques mesurent donc l'accord avec cet ensemble, pas avec le texte
+exact de la dictée.
+
+La référence ne contient pas l'en-tête de la copie (feuille d'énoncé :
+« Situation 9 / Dictée »). Pour comparer à périmètre égal, chaque hypothèse
+est **alignée** avant comparaison : on retire les lignes qui précèdent la
+première ligne partageant un mot significatif avec la référence
+(`strip_header`, voir [Métriques](evaluation.html)).
+
+## Segmenteurs (étape 1)
+
+Trois configurations de Kraken, issues des presets du registre du paquet :
+
+| Preset | Algorithme | Paramètres |
+| --- | --- | --- |
+| `blla_default` | **BLLA** (lignes de base) | hauteur min. 15 px, largeur min. 40 px, marge 8 px, masque de fond |
+| `blla_filt_off` | **BLLA** (filtres de taille désactivés) | idem sans filtre de taille : découpe un peu plus de lignes |
+| `legacy_default` | **Legacy** (boîtes binarisées) | réglages par défaut du legacy |
+
+## Transcribeurs (étape 2)
+
+Trois modèles TrOCR (vision-encoder-decoder), décodage **beam search = 4**,
+**128 tokens** max. par ligne, batch 64 :
+
+| Modèle | HF ID | Vocabulaire |
+| --- | --- | --- |
+| **large FR** | `agomberto/trocr-large-handwritten-fr` | 50 265 |
+| **large EN** | `microsoft/trocr-large-handwritten` | 64 044 |
+| **small FR** | `personalizedrefrigerator/trocr-small-fr` | 64 044 |
+
+> **Note d'exécution** : le dépôt HF de `trocr-small-fr` ne contient aucun
+> fichier de tokenizer. Son vocabulaire (64 044) est identique à celui du
+> `large-en` : le run s'appuie sur le processeur (tokenizer + prétraitement
+> image) de ce dernier, avec les poids du repo d'origine.
+
+## Protocole d'exécution
+
+- Approche **`three_stage`** : découpage → transcription (le codage est
+  désactivé au périmètre de cette étude).
+- Matrice **3 segmentations × 3 transcribeurs**, soit 7 combinaisons
+  exécutées (les deux `blla_filt_off × {large-en, small-fr}` n'ont pas été
+  menées : ce preset est une variante de `blla_default` sans effet attendu
+  sur des modèles hors domaine).
+- GPU **NVIDIA H100** ; les 40-copy tournent 2 runs à la fois (les temps
+  mesurés sont donc **indicatifs**, à comparer entre combinaisons mais pas
+  en valeur absolue) — seul le run de contrôle a été mené sans contention.
+- **7 copies** ont une référence quasi vide (1–8 caractères, l'ensemble de
+  VLM n'a pas pu les lire) : contre elles le CER diverge, elles sont
+  **exclues de tous les runs** (traitement identique, et documenté).
+
+**Reproductibilité** : une combinaison = un YAML
+(`evaluation/configs/comparaison_dictee2015/`) ; les agrégats sont
+recalculés par `evaluation/scripts/comparaison_metrics.py`. Voir
+`website/data/README.md` pour la provenance exacte des chiffres du site.

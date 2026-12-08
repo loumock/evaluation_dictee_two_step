@@ -41,10 +41,14 @@ notebooks = [
     "matplotlib>=3.8",
     "ipywidgets>=8.0",
 ]
-# Rendu du site Quarto.
+# Rendu du site Quarto (website/) : noyau Jupyter + figures matplotlib.
+# nbclient/nbformat : requis par le shim Jupyter intégré à Quarto au rendu.
 website = [
+    "ipykernel>=6.29",
     "matplotlib>=3.8",
     "matplotlib-inline>=0.1",
+    "nbclient>=0.8",
+    "nbformat>=5.9",
 ]
 # Traçage (optionnel ; sans les clés Langfuse, le traçage est un no-op).
 tracing = [

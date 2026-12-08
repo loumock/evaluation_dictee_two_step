@@ -1,0 +1,45 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - "*.qmd"
+
+website:
+  title: "Évaluation de la dictée — pas HTR"
+  description: >-
+    Comparaison de segmenteurs de lignes et de transcribeurs HTR sur la
+    dictée 2015 (CM2) : 7 combinaisons, 40 copies, référence par vote de
+    trois VLM. DEPP × SSP Lab (INSEE).
+  page-footer:
+    left: "DEPP × SSP Lab (INSEE)"
+    right: "Construit avec [Quarto](https://quarto.org)"
+  navbar:
+    background: primary
+    search: true
+    left:
+      - text: "Accueil"
+        file: index.qmd
+      - text: "Données & méthode"
+        file: methode.qmd
+      - text: "Métriques"
+        file: evaluation.qmd
+      - text: "Résultats"
+        file: resultats.qmd
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-title: "Sur cette page"
+    toc-depth: 3
+    number-sections: false
+    code-copy: true
+    code-overflow: wrap
+    fig-responsive: true
+    smooth-scroll: true
+
+# Pas de freeze : les pages RE-CHARGENT les agrégats à chaque rendu (les
+# chiffres doivent suivre website/data/ sans qu'il faille purger un cache).
+execute:
+  freeze: false
+  echo: true

@@ -27,13 +27,18 @@ métriques (accord brut, kappa de Cohen, CER/WER).
 evaluation_dictee_two_step/
 ├── AGENTS.md            # guide de travail pour les agents IA — à maintenir à jour
 ├── README.md            # ce fichier
-├── .gitignore           # data/ et *.jsonl ignorés (sauf le paquet Python data/)
+├── .gitignore           # data/ et *.jsonl ignorés (sauf le paquet Python data/
+│                        #   et les agrégats du site website/data/)
+├── .github/workflows/   # CI : rendu du site + publication GitHub Pages
 ├── notebooks/           # exploration autonome (sweep Kraken, pipeline v2) — propre venv
+├── website/             # site Quarto des résultats (relit website/data/ au rendu)
 └── evaluation/          # la partie principale : CLI + bibliothèque
     ├── README.md        # doc détaillée : installer, configurer, exécuter
     ├── pyproject.toml   # projet uv ; extras : htr, finetune, notebooks, website, tracing
     ├── .env.example     # gabarit des variables d'environnement
-    ├── configs/         # une expérience = un YAML (3 exemples)
+    ├── configs/         # une expérience = un YAML (3 exemples) +
+    │                    #   comparaison_dictee2015/ (matrice segmenteurs × transcribeurs)
+    ├── scripts/         # opencode_chrono.py + scripts de la comparaison dictee-2015
     └── src/evaluation_dictee/   # code source
 ```
 
@@ -70,6 +75,25 @@ uv run python -m evaluation_dictee.annotate --dataset scoledit-cm2 --port 8080
 
 Doc détaillée :
 [`evaluation/src/evaluation_dictee/annotate/README.md`](evaluation/src/evaluation_dictee/annotate/README.md).
+
+## Site des résultats
+
+Le site Quarto [`website/`](website/) publie les **résultats** de la
+comparaison segmenteurs × transcribeurs sur la dictée 2015 (3 segmentations
+× 3 transcribeurs, 40 copies, référence par vote de 3 VLM) : méthodologie,
+métriques, tableaux et figures, discussion, rapport LaTeX complet.
+
+Les pages **rechargent les agrégats** de `website/data/` au rendu (métriques
+agrégées seules — aucune donnée d'élève n'est versionnée) : pour mettre à
+jour les chiffres, on réexporte les agrégats et on repousse :
+
+```bash
+cd evaluation
+uv sync --extra website                      # ipykernel + matplotlib (rendu)
+uv run python scripts/comparaison_metrics.py --base <dossier de travail> --out ../website/data
+uv run quarto render ../website              # vérification locale
+# → push de main : le workflow .github/workflows/site.yml publie sur GitHub Pages
+```
 
 ## Fine-tuning de la reconnaissance
 

@@ -1,0 +1,92 @@
+---
+title: "Comparaison des pas HTR de l'évaluation de dictée"
+format:
+  html:
+    toc: false
+---
+
+Projet **DEPP × SSP Lab (INSEE)** — évaluation automatique de la dictée
+manuscrite (élèves de CM2). Ce site présente la **comparaison des deux
+premières étapes du pipeline** — le découpage de la page en lignes
+(segmenteur) et la transcription de chaque ligne (HTR) — sur la dictée 2015,
+face à une référence produite par vote de trois modèles vision.
+
+```{python}
+#| echo: false
+import sys
+
+sys.path.insert(0, ".")
+from IPython.display import HTML, display
+
+import _analyse as A
+
+METRICS, PER_COPY, _ = A.charger()
+if METRICS.empty:
+    display(HTML(A.callout_html(
+        "warning", "Données indisponibles",
+        "Les agrégats (`website/data/`) ne sont pas disponibles : les chiffres seront « — » sur les pages.",
+    )))
+else:
+    A.init_matplotlib()
+    principal = METRICS[~METRICS["run"].str.endswith("@corpus")]
+    meilleur = principal.loc[principal["cer_strict"].idxmin()]
+    tol = principal.loc[principal["cer_tolerant"].idxmin()]
+    n_runs = len(principal)
+    n_copies = int(PER_COPY.groupby("run")["id"].nunique().min()) if not PER_COPY.empty else 0
+    seg_m, trans_m = A.RUNS[meilleur["run"]]
+    seg_t, trans_t = A.RUNS[tol["run"]]
+    display(HTML(A.table_html(
+        ["Indicateur", "Valeur"],
+        [
+            ["Combinaisons testées (segmentation × transcribeur)", f"**{n_runs}**"],
+            ["Copies évaluées (échantillon commun, graine 0)", f"**{n_copies}**"],
+            ["Meilleur CER strict", f"**{A.num(meilleur['cer_strict'])}** — {seg_m} × {trans_m}"],
+            ["Meilleur CER tolérant (erreurs de fond)", f"**{A.num(tol['cer_tolerant'])}** — {seg_t} × {trans_t}"],
+            ["Contrôle de robustesse", "1 combinaison sur 394 copies (vote_400)"],
+        ],
+    )))
+notes = A.bloc_notes()
+if notes:
+    display(HTML(notes))
+```
+
+## Le pipeline en trois étapes
+
+L'évaluation d'une copie de dictée se décompose en :
+
+1. **Découpage** de la page scannée en lignes manuscrites (segmenteur Kraken) ;
+2. **Transcription** de chaque ligne en texte (HTR — TrOCR), fautes de
+   l'élève préservées ;
+3. **Codage** des fautes item par item (grille de la dictée).
+
+Ce site porte sur les **étapes 1 et 2** : elles conditionnent tout l'aval —
+un texte mal lu ne peut pas être correctement codé. Le codage (étape 3) est
+hors périmètre : la dictée 2015 n'a pas de grille de codage versionnée dans
+le dépôt.
+
+## Pourquoi cette comparaison
+
+Deux choix d'ingénierie coexistent dans le paquet : deux algorithmes de
+découpage (Kraken **BLLA** — lignes de base — et Kraken **legacy** — boîtes
+binarisées, avec un preset « filtres désactivés ») et trois modèles de
+transcription (TrOCR **large FR**, **large EN** et **small FR**). La question
+est simple : **quelle combinaison donnera le texte le plus fidèle, et à quel
+coût de temps ?**
+
+## Sommaire
+
+| Page | Ce que vous y trouverez |
+| --- | --- |
+| **[Données & méthode](methode.html)** | Le corpus, la référence par vote, les modèles et le protocole d'exécution. |
+| **[Métriques](evaluation.html)** | La définition de chaque métrique (CER/WER strict & tolérant, SDI, temps, IC). **À lire avant les résultats.** |
+| **[Résultats](resultats.html)** | Les 7 combinaisons comparées : tableaux, figures, discussion, limites, recommandation. |
+
+**Rapport complet** : [dictee2015_comparaison.pdf](report/dictee2015_comparaison.pdf)
+(document LaTeX avec l'intégralité des tableaux et la discussion détaillée).
+
+::: {.callout-note}
+**Données sensibles.** Les copies sont des écritures d'élèves **mineurs**.
+Seules les **métriques agrégées** sont versionnées dans ce dépôt
+(`website/data/`) : aucun scan, aucune transcription, aucune référence ne
+quitte le SSP Cloud.
+:::

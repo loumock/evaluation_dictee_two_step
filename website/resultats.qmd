@@ -1,0 +1,284 @@
+---
+title: "Résultats"
+---
+
+# Câblage de la page : les cellules Python RE-CHARGENT les agrégats versionnés
+# (website/data/) et recalculent tableaux et figures au rendu — aucun pipeline
+# n'est réexécuté, aucune figure n'est figée. Toute défaillance laisse la page
+# rendable avec des « — ». Voir `website/_analyse.py`.
+#
+# Les définitions des métriques sont sur la page [Métriques](evaluation.html).
+# Les 7 combinaisons : 3 segmentations (BLLA défaut / BLLA filtres off /
+# Legacy) × 3 transcribeurs (TrOCR large FR / large EN / small FR), 40 copies
+# communes (graine 0) de l'échantillon vote_400, plus un run de contrôle sur
+# les 394 copies lisibles du corpus.
+
+## Synthèse
+
+```{python}
+#| echo: false
+import sys
+
+sys.path.insert(0, ".")
+import _analyse as A
+
+
+def _triple(mjson: dict, run: str, cle: str):
+    """(moyenne, borne basse, borne haute) d'une métrique d'un run."""
+    entree = mjson.get(run, {}).get(cle, {})
+    ci = entree.get("ci95", [float("nan"), float("nan")])
+    return entree.get("mean", float("nan")), ci[0], ci[1]
+
+
+from IPython.display import HTML, display
+
+METRICS, PER_COPY, MJSON = A.charger()
+if METRICS.empty:
+    display(HTML(A.callout_html(
+        "warning", "Données indisponibles",
+        "Les agrégats (`website/data/`) ne sont pas disponibles : les chiffres de la page sont « — ».",
+    )))
+else:
+    A.init_matplotlib()
+    principal = METRICS[~METRICS["run"].str.endswith("@corpus")]
+    reco = principal.loc[principal["cer_tolerant"].idxmin()]
+    strict = principal.loc[principal["cer_strict"].idxmin()]
+    pire = principal.loc[principal["cer_strict"].idxmax()]
+    display(HTML(A.callout_html(
+        "success",
+        f"Combinaison recommandée : {A.LIBELLES[reco['run']]}",
+        f"Meilleur CER tolérant des 7 combinaisons ({A.num(reco['cer_tolerant'])} : les erreurs de fond), "
+        f"CER strict {A.num(reco['cer_strict'])}.",
+    )))
+    display(HTML(A.table_html(
+        ["Indicateur", "Combinaison", "Valeur"],
+        [
+            ["Meilleur CER strict", A.LIBELLES[strict["run"]], A.ic(*_triple(MJSON, strict["run"], "cer_strict"))],
+            ["Meilleur CER tolérant (erreurs de fond)", A.LIBELLES[reco["run"]], A.ic(*_triple(MJSON, reco["run"], "cer_tolerant"))],
+            ["Pire CER strict", A.LIBELLES[pire["run"]], A.num(pire["cer_strict"])],
+        ],
+    )))
+```
+
+## Fidélité de transcription
+
+CER et WER strict & tolérant sur les 40 copies communes, avec IC 95 %
+(bootstrap des copies). **Gras** = meilleur de la colonne.
+
+```{python}
+if not METRICS.empty:
+    runs = [r for r in A.RUNS if r in MJSON]
+    entetes = ["Combinaison", "n", "CER strict", "CER tolérant", "WER strict", "WER tolérant", "len_ratio"]
+    lignes = []
+    for run in runs:
+        lignes.append([
+            A.LIBELLES[run],
+            str(MJSON[run]["n_copies"]),
+            A.ic(*_triple(MJSON, run, "cer_strict")),
+            A.ic(*_triple(MJSON, run, "cer_tolerant")),
+            A.ic(*_triple(MJSON, run, "wer_strict")),
+            A.ic(*_triple(MJSON, run, "wer_tolerant")),
+            A.num(MJSON[run]["len_ratio"]["mean"]),
+        ])
+    # Gras sur le meilleur de chaque colonne de taux d'erreur.
+    for col, cle in ((2, "cer_strict"), (3, "cer_tolerant"), (4, "wer_strict"), (5, "wer_tolerant")):
+        idx = min(range(len(runs)), key=lambda k: MJSON[runs[k]][cle]["mean"])
+        lignes[idx][col] = f"**{lignes[idx][col]}**"
+    display(HTML(A.table_html(entetes, lignes, "CER = taux d'erreur au niveau du caractère ; WER = taux d'erreur au niveau du mot. len_ratio > 1 : l'hypothèse est plus longue que la référence (insertions) ; < 1 : plus courte (omissions).")))
+```
+
+```{python}
+if not METRICS.empty:
+    import matplotlib.pyplot as plt
+
+    import numpy as np
+
+    runs = [r for r in A.RUNS if r in MJSON]
+    x = range(len(runs))
+    largeur = 0.38
+    fig, ax = plt.subplots(figsize=(8.5, 4.2))
+    for j, (cle, couleur, lib) in enumerate(
+        (("cer_strict", "#1f77b4", "CER strict"), ("cer_tolerant", "#aec7e8", "CER tolérant"))
+    ):
+        moyennes = [MJSON[r][cle]["mean"] for r in runs]
+        erreurs = np.array(
+            [[MJSON[r][cle]["mean"] - MJSON[r][cle]["ci95"][0], MJSON[r][cle]["ci95"][1] - MJSON[r][cle]["mean"]] for r in runs]
+        ).T.tolist()
+        ax.bar([i + (j - 0.5) * largeur for i in x], moyennes, largeur,
+               color=couleur, label=lib, yerr=erreurs, capsize=3, ecolor="#555555")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels([A.LIBELLES[r].replace(" × ", "\n×\n") for r in runs], fontsize=8)
+    ax.set_ylabel("CER (taux d'erreur)")
+    ax.set_title("Fidélité de transcription — 40 copies communes (barres : IC 95 %)")
+    ax.legend()
+    fig.tight_layout()
+```
+
+## Nature des erreurs (SDI)
+
+Décomposition de l'alignement strict : substitution / suppression / insertion.
+C'est le **profil** des erreurs qui distingue les combinaisons.
+
+```{python}
+if not METRICS.empty:
+    runs = [r for r in A.RUNS if r in MJSON]
+    lignes = [[A.LIBELLES[r],
+               A.num(MJSON[r]["sub_rate"]["mean"]),
+               A.num(MJSON[r]["del_rate"]["mean"]),
+               A.num(MJSON[r]["ins_rate"]["mean"]),
+               A.num(MJSON[r]["n_lines"]["mean"], 1),
+               A.num(MJSON[r]["len_ratio"]["mean"])] for r in runs]
+    display(HTML(A.table_html(
+        ["Combinaison", "Substitutions", "Suppressions", "Insertions", "Lignes / copie", "len_ratio"],
+        lignes,
+        "Taux par rapport à la longueur de la référence (strict). Une insertion d'hallucination pèse autant qu'un caractère de la référence.",
+    )))
+```
+
+```{python}
+if not METRICS.empty:
+    import matplotlib.pyplot as plt
+
+    runs = [r for r in A.RUNS if r in MJSON]
+    sub = [MJSON[r]["sub_rate"]["mean"] for r in runs]
+    dele = [MJSON[r]["del_rate"]["mean"] for r in runs]
+    ins = [MJSON[r]["ins_rate"]["mean"] for r in runs]
+    fig, ax = plt.subplots(figsize=(8.5, 4.2))
+    ax.bar(range(len(runs)), sub, label="Substitutions", color="#1f77b4")
+    ax.bar(range(len(runs)), dele, bottom=sub, label="Suppressions", color="#ff7f0e")
+    ax.bar(range(len(runs)), ins, bottom=[s + d for s, d in zip(sub, dele)], label="Insertions", color="#d62728")
+    ax.set_xticks(range(len(runs)))
+    ax.set_xticklabels([A.LIBELLES[r].replace(" × ", "\n×\n") for r in runs], fontsize=8)
+    ax.set_ylabel("Taux (÷ longueur de la référence)")
+    ax.set_title("Décomposition des erreurs — 40 copies communes")
+    ax.legend()
+    fig.tight_layout()
+```
+
+## Temps de calcul
+
+```{python}
+if not METRICS.empty:
+    runs = [r for r in A.RUNS if r in MJSON]
+    lignes = [[A.LIBELLES[r],
+               A.num(MJSON[r]["t_seg"]["mean"], 2),
+               A.num(MJSON[r]["t_htr"]["mean"], 2),
+               A.num(MJSON[r]["t_total"]["mean"], 2)] for r in runs]
+    if "cmp_blla_default_trocr-large-en@corpus" in MJSON:
+        c = MJSON["cmp_blla_default_trocr-large-en@corpus"]
+        lignes.append([
+            "BLLA × large EN — contrôle (394 copies)",
+            A.num(c["t_seg"]["mean"], 2), A.num(c["t_htr"]["mean"], 2), A.num(c["t_total"]["mean"], 2),
+        ])
+    display(HTML(A.table_html(
+        ["Combinaison", "t découpage (s/copie)", "t HTR (s/copie)", "t total (s/copie)"],
+        lignes,
+        "Temps **indicatifs** : la matrice a tourné 2 runs en parallèle sur une même H100 (batch 64). "
+        "Seul le run de contrôle (dernière ligne, non sollicité) donne un temps de référence isolé.",
+    )))
+    import matplotlib.pyplot as plt
+
+    tseg = [MJSON[r]["t_seg"]["mean"] for r in runs]
+    thtr = [MJSON[r]["t_htr"]["mean"] for r in runs]
+    fig, ax = plt.subplots(figsize=(8.5, 4.2))
+    ax.bar(range(len(runs)), tseg, label="Découpage (Kraken)", color="#8c564b")
+    ax.bar(range(len(runs)), thtr, bottom=tseg, label="Transcription (TrOCR)", color="#1f77b4")
+    ax.set_xticks(range(len(runs)))
+    ax.set_xticklabels([A.LIBELLES[r].replace(" × ", "\n×\n") for r in runs], fontsize=8)
+    ax.set_ylabel("Secondes / copie")
+    ax.set_title("Temps de pipeline — 40 copies, H100 (temps partagés, indicatifs)")
+    ax.legend()
+    fig.tight_layout()
+```
+
+## Contrôle de robustesse (394 copies)
+
+Le run `BLLA × large EN` a été mené en **non sollicité** (pas de run en
+parallèle) sur les **394 copies lisibles** de `vote_400` (les 7 références
+quasi vides exclues) :
+
+```{python}
+if not METRICS.empty and "cmp_blla_default_trocr-large-en@corpus" in MJSON:
+    run = "cmp_blla_default_trocr-large-en"
+    c, e40 = MJSON[f"{run}@corpus"], MJSON[run]
+    lignes = [[A.LIBELLES[run] + " — contrôle",
+               A.num(c["cer_strict"]["mean"]), A.num(e40["cer_strict"]["mean"]),
+               A.num(c["cer_tolerant"]["mean"]), A.num(e40["cer_tolerant"]["mean"]),
+               A.num(c["t_total"]["mean"], 2), A.num(e40["t_total"]["mean"], 2)]]
+    display(HTML(A.table_html(
+        ["Combinaison", "CER strict (394)", "CER strict (40)", "CER tolérant (394)", "CER tolérant (40)", "t total (394)", "t total (40)"],
+        lignes,
+        "La dégradation du modèle EN est **systématique**, pas un artefact d'échantillonnage ; "
+        "et l'échantillon de 40 copies est représentatif (CER strict 2,44 sur 40 vs 2,28 sur 394).",
+    )))
+```
+
+## Discussion
+
+```{python}
+if not METRICS.empty:
+    B, L, BF = "cmp_blla_default_trocr-large-fr", "cmp_legacy_default_trocr-large-fr", "cmp_blla_filt_off_trocr-large-fr"
+    BE, LE, BS = "cmp_blla_default_trocr-large-en", "cmp_legacy_default_trocr-large-en", "cmp_blla_default_trocr-small-fr"
+
+    def m(run, cle):
+        return A.num(MJSON[run][cle]["mean"])
+
+    def disjoints(run_a, run_b, cle):
+        a, b = MJSON[run_a][cle]["ci95"], MJSON[run_b][cle]["ci95"]
+        return a[1] < b[0] or b[1] < a[0]
+
+    points = [
+        f"**Le transcribeur domine.** Le large FR reste le meilleur (CER strict {m(L, 'cer_strict')}–{m(B, 'cer_strict')} selon le segmenteur) ; "
+        f"le large EN dégrade fortement la lecture (CER strict {m(BE, 'cer_strict')} sous BLLA, {m(LE, 'cer_strict')} sous Legacy) et le small FR est hors sujet (CER strict {m(BS, 'cer_strict')}).",
+        f"**BLLA vs Legacy : coude-à-coude en strict, écart net en tolérant.** CER strict {m(L, 'cer_strict')} (Legacy) vs {m(B, 'cer_strict')} (BLLA), "
+        f"IC en chevauchement ; mais CER tolérant {m(B, 'cer_tolerant')} vs {m(L, 'cer_tolerant')}, "
+        f"IC {'disjoints' if disjoints(B, L, 'cer_tolerant') else 'en chevauchement'}. "
+        f"Le Legacy **supprime** beaucoup plus de caractères (suppressions {m(L, 'del_rate')} vs {m(B, 'del_rate')}) : du contenu perdu, "
+        f"pire pour un codage aval qu'une insertion. Sur les erreurs de fond — celles qui compteront pour le codage — **BLLA l'emporte**.",
+        f"**Les filtres de taille BLLA n'ont pas d'effet mesurable** : CER strict {m(BF, 'cer_strict')} (filtres off) vs {m(B, 'cer_strict')} (défaut), IC en chevauchement.",
+        f"**Interaction segmenteur × langue.** Le large EN est bien moins dégradé sous Legacy (CER strict {m(LE, 'cer_strict')}) que sous BLLA ({m(BE, 'cer_strict')}), "
+        f"et les insertions y triplent (ins {m(BE, 'ins_rate')} vs {m(LE, 'ins_rate')} : le modèle EN hallucine du texte hors sujet — « Download as PDF » — sur les coupes BLLA).",
+        f"**Le small FR est inutilisable** : CER strict {m(BS, 'cer_strict')} sous BLLA (ins {m(BS, 'ins_rate')}, len_ratio {m(BS, 'len_ratio')}) — hallucinations en anglais hors de la dictée, et {m('cmp_legacy_default_trocr-small-fr', 'cer_strict')} sous Legacy.",
+        f"**Contrôle sur 394 copies** : le large EN sous BLLA reste à CER strict {m(BE + '@corpus', 'cer_strict')} (vs {m(BE, 'cer_strict')} sur 40) — l'échec du EN est systématique.",
+    ]
+    display(HTML(A.items_html(points)))
+```
+
+::: {.callout-note}
+**Pourquoi BLLA gagne sur le tolérant alors que Legacy gagne sur le strict.**
+Le CER strict pénalise toute différence, y compris une ponctuation ou une
+casse ; le Legacy « rase » plutôt que d'inventer : il perd des caractères
+(suppressions élevées), ce qui gonfle aussi le CER strict, mais ses erreurs
+restent « propres » en tolérant… jusqu'à ce que le contenu perdu compte.
+Pour l'aval (codage item par item), c'est le CER tolérant et le taux de
+suppression qui font foi : un mot omis est un item systématiquement mal codé.
+:::
+
+## Limites
+
+- **40 copies** : les IC sont larges ; le classement BLLA vs Legacy en CER
+  strict (IC en chevauchement) pourrait se retourner sur le corpus complet.
+  L'écart en CER tolérant (IC disjoints) est en revanche robuste.
+- **Référence machine** : la référence est un vote de 3 VLM, pas un texte
+  humain — les métriques mesurent l'accord avec un ensemble de machines
+  (98 % des copies ont au moins un mot contesté par les trois lecteurs).
+- **Temps indicatifs** : 2 runs en parallèle sur une H100 (batch 64) ; seul
+  le run de contrôle est isolé.
+- **Fidélité seule** : aucun codage aval — l'impact réel sur le kappa par
+  item contre les codes experts n'est pas mesuré ici.
+
+## Recommandation
+
+**BLLA (défaut) × TrOCR large FR** pour l'étape de transcription : meilleur
+CER tolérant (erreurs de fond), profil d'erreurs favorable à l'aval
+(suppressions faibles), temps comparable au Legacy. Le run de production doit
+être mené **isolé** (pas 2 en parallèle) et, si possible, sur le corpus
+complet — le protocole de cette page (`scripts/comparaison_metrics.py`)
+produit les mêmes agrégats.
+
+```{python}
+#| echo: false
+notes = A.bloc_notes()
+if notes:
+    display(HTML(notes))
+```

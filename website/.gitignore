@@ -1,0 +1,10 @@
+# Rendu du site (régénéré par `quarto render website`).
+_site/
+# Cache d'exécution des cellules Python : volontairement PAS versionné,
+# sinon le rendu GitHub Actions réutiliserait des résultats figés.
+_freeze/
+# Figures régénérées à chaque rendu (jamais figées, cf. resultats.qmd).
+figures/
+
+/.quarto/
+**/*.quarto_ipynb
