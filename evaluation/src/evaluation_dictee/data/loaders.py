@@ -85,9 +85,16 @@ def _is_s3(path: str) -> bool:
 
 
 def _find(path: str) -> list[str]:
-    """Liste les fichiers sous ``path`` (S3 ou local), triés."""
+    """Liste les fichiers sous ``path`` (S3 ou local), triés.
+
+    Les chemins S3 sont retournés avec leur préfixe ``s3://`` (le préfixe
+    renvoyé par ``s3fs.find`` est relatif à la racine du bucket) : c'est ce
+    qui les rend reconnaissables par :func:`_is_s3` et ouvrables par
+    :func:`_open_binary` / :func:`_read_bytes`.
+    """
     if _is_s3(path):
-        return sorted(_s3_client().find(path[len("s3://") :]))
+        prefix = path[len("s3://") :]
+        return [f"s3://{p}" for p in sorted(_s3_client().find(prefix))]
     base = Path(path).expanduser()
     if not base.exists():
         raise FileNotFoundError(f"Dossier de données introuvable : {base}")

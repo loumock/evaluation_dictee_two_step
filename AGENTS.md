@@ -295,6 +295,9 @@ fine-tuning (segmentation + HTR).
 
 - Avertissements Kraken (`Polygonizer failed` en blla, `Too many connected
   components` en legacy) : **non bloquants**, attendus sur l'écriture manuscrite.
+- `s3fs.find()` renvoie des chemins **relatifs à la racine du bucket** (sans
+  `s3://`) : `data.loaders._find` les reprefixe, sinon `_is_s3` ne les
+  reconnaît plus et les traite comme des chemins locaux.
 - TrOCR est conçu pour des **images d'une seule ligne** (d'où l'étape 1) ;
   batch par `batch_size`, décodage beam search.
 - Le traçage Langfuse est un **no-op silencieux** sans clés et ne doit **jamais**
