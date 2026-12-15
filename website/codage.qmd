@@ -484,9 +484,9 @@ if not PER_ITEM.empty:
     if not sel.empty:
         ids = [str(v) for v in sel["item_id"]]
         y = np.arange(len(sel))[::-1]
-        definis = sel["kappa"].notna().to_numpy()
+        definies = sel["kappa"].notna().to_numpy()
         fig, ax = plt.subplots(figsize=(8, 11))
-        ax.barh(y[definies] if False else y[definies] if False else y[definies],
+        ax.barh(y[definies],
                 sel.loc[definies, "kappa"], color="#1f77b4", alpha=0.6, height=0.7)
         ax.barh(y[~definies], 0, color="#cccccc", height=0.7)
         ax.axhline(0.6, color="gray", ls=":", lw=1)

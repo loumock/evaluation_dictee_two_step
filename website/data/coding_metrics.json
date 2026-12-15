@@ -1,0 +1,101 @@
+{
+  "dictee2015_two_stage_correc_qwen3-8-27b_c40": {
+    "n_copies": 40,
+    "n_items": 3318,
+    "confusion": {
+      "labels": [
+        "0",
+        "1",
+        "9"
+      ],
+      "matrice": [
+        [
+          118,
+          6,
+          2
+        ],
+        [
+          206,
+          2082,
+          194
+        ],
+        [
+          80,
+          262,
+          368
+        ]
+      ]
+    },
+    "vp": 568,
+    "fn": 268,
+    "fp": 400,
+    "vn": 2082,
+    "accord_brut": {
+      "mean": 0.774,
+      "ci95": [
+        0.7381,
+        0.8062
+      ],
+      "deff": 5.7311
+    },
+    "kappa": {
+      "mean": 0.4733,
+      "ci95": [
+        0.3986,
+        0.5511
+      ]
+    },
+    "rappel": {
+      "mean": 0.6794,
+      "ci95": [
+        0.6298,
+        0.7253
+      ],
+      "deff": 2.2973
+    },
+    "sur_correction": {
+      "mean": 0.3206,
+      "ci95": [
+        0.2747,
+        0.3702
+      ],
+      "deff": 2.2973
+    },
+    "precision": {
+      "mean": 0.5868,
+      "ci95": [
+        0.5176,
+        0.6527
+      ],
+      "deff": 4.8266
+    },
+    "sur_detection": {
+      "mean": 0.1612,
+      "ci95": [
+        0.1298,
+        0.1983
+      ],
+      "deff": 5.6181
+    },
+    "f1_pondere": {
+      "mean": 0.7852
+    },
+    "ece": {
+      "mean": 0.2184
+    },
+    "cer_corrige_strict": {
+      "mean": 0.0
+    },
+    "cer_corrige_norm": {
+      "mean": 0.0
+    },
+    "wer_corrige_strict": {
+      "mean": 0.0
+    },
+    "wer_corrige_norm": {
+      "mean": 0.0
+    },
+    "n_illisible": 0,
+    "n_manquants": 2
+  }
+}

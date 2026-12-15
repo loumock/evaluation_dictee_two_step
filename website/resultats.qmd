@@ -9,7 +9,7 @@ n'est réexécuté, aucune figure n'est figée. Toute défaillance laisse la pag
 rendable avec des « — ». Voir website/_analyse.py.
 
 Les définitions des métriques sont sur la page Métriques (evaluation.html).
-Les 7 combinaisons : 3 segmentations (BLLA défaut / BLLA filtres off /
+Les 9 combinaisons : 3 segmentations (BLLA défaut / BLLA filtres off /
 Legacy) × 3 transcribeurs (TrOCR large FR / large EN / small FR), 40 copies
 communes (graine 0) de l'échantillon vote_400, plus un run de contrôle sur
 les 394 copies lisibles du corpus.
@@ -49,7 +49,7 @@ else:
     display(HTML(A.callout_html(
         "success",
         f"Combinaison recommandée : {A.LIBELLES[reco['run']]}",
-        f"Meilleur CER tolérant des 7 combinaisons ({A.num(reco['cer_tolerant'])} : les erreurs de fond), "
+        f"Meilleur CER tolérant des 9 combinaisons ({A.num(reco['cer_tolerant'])} : les erreurs de fond), "
         f"CER strict {A.num(reco['cer_strict'])}.",
     )))
     display(HTML(A.table_html(

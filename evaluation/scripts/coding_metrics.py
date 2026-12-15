@@ -502,8 +502,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--experts",
         required=True,
-        type=Path,
-        help="CSV de codes experts (local ou s3://… ; séparateur « ; »).",
+        type=str,
+        help="CSV de codes experts (local ou s3://… ; séparateur « ; »). "
+        "str volontaire : Path('s3://…') réduirait le double slash et "
+        "casserait la détection S3.",
     )
     parser.add_argument(
         "--grille",

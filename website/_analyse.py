@@ -26,7 +26,7 @@ DATA: Path = Path(__file__).resolve().parent / "data"
 #: :func:`bloc_notes`.
 NOTES: list[str] = []
 
-#: Les 7 runs de la matrice, dans l'ordre d'affichage :
+#: Les 9 runs de la matrice, dans l'ordre d'affichage :
 #: ``nom du run`` → ``(segmenteur, transcribeur)``.
 RUNS: dict[str, tuple[str, str]] = {
     "cmp_blla_default_trocr-large-fr": ("BLLA (défaut)", "TrOCR large FR"),
@@ -34,7 +34,9 @@ RUNS: dict[str, tuple[str, str]] = {
     "cmp_legacy_default_trocr-large-fr": ("Legacy", "TrOCR large FR"),
     "cmp_blla_default_trocr-large-en": ("BLLA (défaut)", "TrOCR large EN"),
     "cmp_legacy_default_trocr-large-en": ("Legacy", "TrOCR large EN"),
+    "cmp_blla_filt_off_trocr-large-en": ("BLLA (filtres off)", "TrOCR large EN"),
     "cmp_blla_default_trocr-small-fr": ("BLLA (défaut)", "TrOCR small FR"),
+    "cmp_blla_filt_off_trocr-small-fr": ("BLLA (filtres off)", "TrOCR small FR"),
     "cmp_legacy_default_trocr-small-fr": ("Legacy", "TrOCR small FR"),
 }
 
@@ -52,8 +54,12 @@ LIBELLES: dict[str, str] = {
     "cmp_legacy_default_trocr-large-fr": "Legacy × large FR",
     "cmp_blla_default_trocr-large-en": "BLLA × large EN",
     "cmp_legacy_default_trocr-large-en": "Legacy × large EN",
+    "cmp_blla_filt_off_trocr-large-en": "BLLA (filtres off) × large EN",
     "cmp_blla_default_trocr-small-fr": "BLLA × small FR",
+    "cmp_blla_filt_off_trocr-small-fr": "BLLA (filtres off) × small FR",
     "cmp_legacy_default_trocr-small-fr": "Legacy × small FR",
+    # Run de la page Codage (two_stage : VLM + LLM correcteur).
+    "dictee2015_two_stage_correc_qwen3-8-27b_c40": "VLM + LLM correcteur",
 }
 
 
@@ -211,6 +217,14 @@ def runs_codage(codage_json: dict) -> list[str]:
         Les runs principaux (``@corpus`` à part) ; liste vide si rien.
     """
     return [run for run in codage_json if not run.endswith("@corpus")]
+
+
+def libelle_run(run: str) -> str:
+    """Libellé court d'un run (figures et tableaux).
+
+    Inconnu → le nom brut (ex. un run ``<run>@corpus`` ou un nouveau nom).
+    """
+    return LIBELLES.get(run, run)
 
 
 def couleur_run(index: int) -> str:
@@ -406,12 +420,23 @@ def _html_gras(texte: str) -> str:
     return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html.escape(texte))
 
 
-def table_html(entetes: list[str], lignes: list[list[str]], legende: str = "") -> str:
+def _cell_html(c) -> str:
+    """HTML d'une cellule : string (**gras** toléré) ou `(texte, href)` → lien."""
+    import html
+
+    if isinstance(c, tuple):
+        texte, href = c
+        return f'<a href="{html.escape(href, quote=True)}">{_html_gras(texte)}</a>'
+    return _html_gras(c)
+
+
+def table_html(entetes: list[str], lignes: list[list], legende: str = "") -> str:
     """Construit un tableau HTML (style Bootstrap de Quarto) pour la page.
 
     Args:
         entetes: libellés des colonnes.
-        lignes: cellules du tableau (déjà formatées ; **gras** toléré).
+        lignes: cellules du tableau (déjà formatées ; **gras** toléré, et
+            cellules lien ``(texte, href)``).
         legende: texte de légende ajouté sous le tableau.
 
     Returns:
@@ -419,7 +444,7 @@ def table_html(entetes: list[str], lignes: list[list[str]], legende: str = "") -
     """
     thead = "".join(f'<th scope="col">{_html_gras(e)}</th>' for e in entetes)
     body = "".join(
-        "<tr>" + "".join(f"<td>{_html_gras(c)}</td>" for c in ligne) + "</tr>" for ligne in lignes
+        "<tr>" + "".join(f"<td>{_cell_html(c)}</td>" for c in ligne) + "</tr>" for ligne in lignes
     )
     resultat = (
         '<div class="table-responsive"><table class="table table-sm">'

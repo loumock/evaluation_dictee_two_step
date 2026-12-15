@@ -1,6 +1,6 @@
 # Comparaison segmenteurs × transcribeurs — dictée 2015
 
-Matrice d'expérience : **3 segmentations × 3 transcribeurs** (7 combinaisons
+Matrice d'expérience : **3 segmentations × 3 transcribeurs** (9 combinaisons
 exécutées), approche `three_stage`, sur un sous-échantillon déterministe de
 **40 copies** (graine 0) de l'échantillon `vote_400`.
 
@@ -11,12 +11,14 @@ exécutées), approche `three_stage`, sur un sous-échantillon déterministe de
 | `cmp_legacy_default_trocr-large-fr.yaml` | Legacy (défaut) | TrOCR large FR |
 | `cmp_blla_default_trocr-large-en.yaml` | BLLA (défaut) | TrOCR large EN |
 | `cmp_legacy_default_trocr-large-en.yaml` | Legacy (défaut) | TrOCR large EN |
+| `cmp_blla_filt_off_trocr-large-en.yaml` | BLLA (filtres off) | TrOCR large EN |
 | `cmp_blla_default_trocr-small-fr.yaml` | BLLA (défaut) | TrOCR small FR |
+| `cmp_blla_filt_off_trocr-small-fr.yaml` | BLLA (filtres off) | TrOCR small FR |
 | `cmp_legacy_default_trocr-small-fr.yaml` | Legacy (défaut) | TrOCR small FR |
 
-Les combinaisons `blla_filt_off × {large-en, small-fr}` n'ont pas été menées :
-ce preset est une variante de `blla_default` (filtres de taille désactivés)
-sans effet attendu sur des modèles hors domaine.
+Les combinaisons `blla_filt_off × {large-en, small-fr}` (2026-12-15) complètent
+la matrice 3×3 : ce preset est une variante de `blla_default` (filtres de
+taille désactivés), l'effet attendu sur des modèles hors domaine est faible.
 
 ## Dossier de travail
 

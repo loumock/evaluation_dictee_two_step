@@ -8,7 +8,7 @@ runs) restent sur le SSP Cloud et ne quittent jamais cet environnement.
 
 | Fichier | Contenu |
 |---|---|
-| `metrics.csv` | Moyennes par run (8 lignes : 7 runs de 40 copies + le contrôle du run `blla_default × large-en` sur 394 copies) |
+| `metrics.csv` | Moyennes par run (10 lignes : 9 runs de 40 copies + le contrôle du run `blla_default × large-en` sur 394 copies) |
 | `metrics.json` | Idem + intervalles de confiance 95 % (bootstrap 1 000 itérations, graine 42, au niveau des copies) |
 | `per_copy.csv` | Une ligne par (run, copie) : métriques de transcription, nombre de lignes, temps |
 
@@ -38,6 +38,31 @@ uv run python scripts/coding_metrics.py --base <dossier de travail> \
     --out ../website/data
 ```
 
+## Copies (page « Copies ») — hors `website/data/`
+
+La page « Copies » (visionneuse : scan + segmentation + transcription +
+correction, copie par copie) repose sur un export **local** dans
+`../data_copies/` (**gitignorré** — les scans et transcriptions sont des
+données d'élèves mineurs, jamais versionnées, jamais publiées). Sur le site
+public, le dossier est absent et la page affiche un message d'aide ; en
+local, la page `copies.qmd` synchronise le dossier dans `_site/` au rendu.
+
+Généré par `evaluation/scripts/copies_export.py` :
+
+| Fichier | Contenu |
+|---|---|
+| `index.json` | Les copies du run de correction + classement (erreurs experts) + copies repères (meilleure / quartiles / médiane / pire) |
+| `copy_<id>.json` | Une copie : boîtes de segmentation (Kraken `blla_default`), transcription HTR ligne à ligne (TrOCR), transcription VLM, codes modèle × experts par item, textes corrigé/attendu/référence vote_400 |
+| `images/<id>.png` | Scan converti en PNG lisible par le navigateur (TIFF bi-level d'origine) |
+
+```bash
+# machine GPU SSP Cloud (--extra htr), après le run de correction :
+uv run python scripts/copies_export.py --base <dossier run de correction> \
+    --scans <dossier scans> --refs <dossier refs> \
+    --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv \
+    --out ../website/data_copies     # + --no-htr pour un test sans GPU
+```
+
 ## Provenance
 
 - **Corpus** : dictée 2015 (CM2), sous-échantillon déterministe de
@@ -47,7 +72,7 @@ uv run python scripts/coding_metrics.py --base <dossier de travail> \
   VLM — `qwen3-8-27b`, `gemma4-26b-moe` (lecteur de base),
   `qwen3-6-35b-moe` — produite hors dépôt.
 - **Runs** : approche `three_stage` (découpage Kraken → transcription
-  TrOCR), 7 combinaisons de la matrice 3 segmentations × 3 transcribeurs
+  TrOCR), 9 combinaisons de la matrice 3 segmentations × 3 transcribeurs
   (configs : `evaluation/configs/comparaison_dictee2015/`), exécutées sur
   GPU NVIDIA H100. Le run `cmp_blla_default_trocr-large-en` a été mené sur
   les 400 copies (contrôle de robustesse ; ligne `@corpus`).
