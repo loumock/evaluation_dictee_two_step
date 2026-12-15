@@ -34,7 +34,8 @@ evaluation_dictee_two_step/
 ├── website/             # site Quarto des résultats (relit website/data/ au rendu)
 └── evaluation/          # la partie principale : CLI + bibliothèque
     ├── README.md        # doc détaillée : installer, configurer, exécuter
-    ├── pyproject.toml   # projet uv ; extras : htr, finetune, notebooks, website, tracing
+    ├── pyproject.toml   # projet uv ; extras : htr, finetune, notebooks, website,
+    │                    #   tracing, grammar
     ├── .env.example     # gabarit des variables d'environnement
     ├── configs/         # une expérience = un YAML (exemples commentés, dont
     │                    #   correction_dictee2015[.yaml, _three_stage.yaml]) +

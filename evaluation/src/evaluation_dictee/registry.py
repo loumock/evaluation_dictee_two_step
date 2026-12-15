@@ -9,11 +9,12 @@ Les modèles ne sont **jamais codés en dur** dans la pipeline : le runner lit
 toujours son plan dans un :class:`RunConfig`, qui référence des modèles par
 leur nom de registre.
 
-Trois familles de modèles (``kind``) :
+Quatre familles de modèles (``kind``) :
 
 - ``vision``      : VLM multimodal, servi par llm.lab (lecture/codage pleine page).
 - ``transcriber`` : HTR local (TrOCR), téléchargé depuis Hugging Face.
 - ``segmenter``   : découpage de page en lignes (Kraken), local.
+- ``classifier``  : typage de fautes local (GECToR, ONNX/CPU), hors pipeline.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 #: Familles de modèles reconnues, dans l'ordre de la pipeline.
-KINDS: tuple[str, ...] = ("vision", "transcriber", "segmenter")
+KINDS: tuple[str, ...] = ("vision", "transcriber", "segmenter", "classifier")
 
 
 @dataclass(frozen=True)
@@ -159,6 +160,18 @@ REGISTRY: dict[str, ModelSpec] = {
         "segmenter",
         params=dict(preset="legacy_default"),
         notes="Kraken legacy (boîtes binarisées). À éviter : CER plus haut et plus lent.",
+    ),
+    # ------------------------------------------------------------------
+    # Classificateurs de type de faute — GECToR local (ONNX/CPU).
+    # ------------------------------------------------------------------
+    "gector-bert-fr": ModelSpec(
+        "gector-bert-fr",
+        "classifier",
+        hf_id="proofbird/gector-bert-fr",
+        params=dict(revision="v2.1.3"),
+        notes="GECToR (Proofbird) : type de faute (lexicale/grammaticale) pour "
+        "compléter la grille en convention experts. Extra `grammar` "
+        "(models/grammar.py) ; ONNX/CPU, hors pipeline.",
     ),
 }
 

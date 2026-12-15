@@ -29,6 +29,7 @@ uv sync --extra htr      # + torch, transformers, kraken (pipeline three_stage, 
 # uv sync --extra finetune   # + peft, datasets, accelerate (fine-tuning TrOCR/Kraken, avec htr)
 # uv sync --extra tracing    # + langfuse (traçage ; no-op sans les clés)
 # uv sync --extra notebooks  # + JupyterLab + matplotlib
+# uv sync --extra grammar    # + onnxruntime, tokenizers, huggingface_hub (typage des fautes GECToR)
 
 # 2. Secrets (hors SSP Cloud) : LLM_BASE_URL, LLM_API_KEY, … — jamais dans le code
 cp .env.example .env     # puis compléter ; ou Vault Onyxia sur le SSP Cloud
@@ -257,6 +258,7 @@ uv sync --extra finetune    # peft, datasets, accelerate (fine-tuning TrOCR/Krak
 uv sync --extra notebooks   # JupyterLab + matplotlib (analyse des résultats)
 uv sync --extra website     # matplotlib (rendu Quarto)
 uv sync --extra tracing     # langfuse (traçage ; no-op sans les clés)
+uv sync --extra grammar     # onnxruntime, tokenizers, huggingface_hub (typage des fautes GECToR)
 ```
  
 > **Pipeline `three_stage`** : l'extra `--extra htr` (torch, transformers,

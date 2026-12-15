@@ -14,6 +14,7 @@ from .coding import (
     make_coder,
     normalize_grid,
 )
+from .grammar import GectorClassifier, complete_grid, load_grid
 from .htr import TrOCRTranscriber
 from .segment import KrakenSegmenter, Line
 from .vision import ServedModelError, ServedVisionModel
@@ -21,15 +22,18 @@ from .vision import ServedModelError, ServedVisionModel
 __all__ = [
     "AlignmentCoder",
     "CorrectionCoder",
+    "GectorClassifier",
     "HybridCoder",
-    "LLMCoder",
     "KrakenSegmenter",
+    "LLMCoder",
     "Line",
     "ServedModelError",
     "ServedVisionModel",
     "TrOCRTranscriber",
     "align_items",
+    "complete_grid",
     "correct_with_llm",
+    "load_grid",
     "make_coder",
     "normalize_grid",
 ]

@@ -54,6 +54,13 @@ website = [
 tracing = [
     "langfuse>=2.0",
 ]
+# Typage des fautes (GECToR Proofbird, ONNX/CPU) — models/grammar.py :
+# complétion de la grille en convention experts (1/3/4/5/9/0).
+grammar = [
+    "onnxruntime>=1.16",
+    "tokenizers>=0.19",
+    "huggingface_hub>=0.23",
+]
 
 # Outils de développement (linting, formatage, tests) — n'ajoute rien au runtime.
 [dependency-groups]

@@ -28,13 +28,18 @@
 > jamais sans raison ; les entrées anciennes peuvent être condensées/archivées.
 
 ### Fait
-- *(aucune entrée pour l'instant)*
+- [2026-12-15] Journal d'avancement obligatoire ajouté en tête de AGENTS.md.
+- [2026-12-15] Typage des fautes GECToR : `models/grammar.py` (GectorClassifier
+  + `complete_grid`, extra `grammar` ONNX/CPU), registre `gector-bert-fr`
+  (famille `classifier`), 6 tests — commit.
 
 ### En cours
-- *(aucun)*
+- [2026-12-15] Matrice de comparaison incomplète (7/9) : lancer les runs
+  manquants `blla_filt_off` × `trocr-large-en` et `trocr-small-fr` (machine GPU).
 
 ### Discuté / À faire
-- *(aucun)*
+- [2026-12-15] Exporter les agrégats de codage vers `website/data/`
+  (`coding_metrics.py --out`) pour alimenter la page « Codage » du site.
 
 ---
 
@@ -74,7 +79,8 @@ evaluation_dictee_two_step/
 │                          doc : website/data/README.md
 └── evaluation/          ← LA PARTIE PRINCIPALE (toutes les commandes s'y exécutent)
     ├── README.md        ← doc détaillée + section « Comment exécuter le code »
-    ├── pyproject.toml   ← projet uv ; extras : htr, notebooks, website, tracing ; groupe dev (ruff, pytest)
+    ├── pyproject.toml   ← projet uv ; extras : htr, finetune, notebooks, website,
+    │                      tracing, grammar ; groupe dev (ruff, pytest)
     ├── .env.example     ← gabarit des variables d'environnement (secrets)
     ├── configs/         ← une expérience = un YAML (exemples commentés, dont
     │                      correction_dictee2015[.yaml, _three_stage.yaml]) +
@@ -106,8 +112,11 @@ evaluation_dictee_two_step/
         │   ├── segment.py     ← KrakenSegmenter (blla recommandé / legacy)
         │   ├── htr.py         ← TrOCRTranscriber (chargement mis en cache)
         │   ├── vision.py      ← ServedVisionModel (API OpenAI-compatible, stdlib)
-        │   └── coding.py      ← codage alignment / llm / hybrid / correction
-        │                         + normalize_grid (grille officielle DEPP → interne)
+        │   ├── coding.py      ← codage alignment / llm / hybrid / correction
+        │   │                     + normalize_grid (grille officielle DEPP → interne)
+        │   └── grammar.py     ← GectorClassifier (GECToR Proofbird, ONNX/CPU, extra
+        │                         `grammar`) + complete_grid (grille en convention
+        │                         experts 1/3/4/5/9/0, modèle `gector-bert-fr`) + load_grid
         ├── pipeline/runner.py ← PipelineRunner : compose les stages, écrit les sorties
         ├── finetune/          ← fine-tuning TrOCR/Kraken (paires par alignement,
         │                         split par élève, entraînement, fidélité, archivage) ;
@@ -161,6 +170,15 @@ uv run quarto render ../website
   **jamais** de figure ou de cellule en dur. Seul `--extra website` (ipykernel,
   matplotlib) est requis pour le rendu. Le CI (`site.yml`) publie sur GitHub
   Pages par artefact.
+- **Typage des fautes / grille en convention experts**
+  (`models/grammar.py`, extra `grammar` : onnxruntime, tokenizers,
+  huggingface_hub — ONNX/CPU, sans GPU) :
+  `complete_grid(transcription, grid)` renvoie, par item, le code
+  ``1/3/4/5/9/0`` (ou ``1/9/0`` avec `scheme="simplifiee"`) + confiance :
+  alignement sur la grille, fautes connues de la grille (référence DEPP),
+  puis classifieur GECToR (modèle `gector-bert-fr` du registre) pour les
+  fautes hors grille. Les textes analysés restent locaux (seuls les poids
+  du modèle sont téléchargés depuis HF).
 - `end2end`/`two_stage` et codage `llm`/`hybrid`/`correction` exigent llm.lab
   (`LLM_BASE_URL` + `LLM_API_KEY`) ; `three_stage` + `alignment` tourne en local (GPU).
 - Sorties dans `run.out_dir` (défaut `~/htr_kraken_outputs`) :
