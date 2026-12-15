@@ -86,7 +86,7 @@ class PipelineRunner:
             models["transcriber"] = TrOCRTranscriber(htr_spec.hf_id, self.device, htr_spec.params)
         elif c.approach in ("end2end", "two_stage"):
             models["vision"] = ServedVisionModel(c.vision_model)
-        if c.coding_mode in ("llm", "hybrid"):
+        if c.coding_mode in config_mod.CODING_MODES_LLM:
             models["coder"] = make_coder(c.coding_mode, c.coding_model)
         else:
             models["coder"] = make_coder("alignment")
@@ -148,14 +148,25 @@ class PipelineRunner:
 
     # ------------------------------------------------------------------
     def _grid(self) -> dict | None:
-        """Charge la grille de codage si elle est versionnée dans configs/."""
+        """Charge la grille de codage si elle est versionnée dans configs/.
+
+        La grille officielle (schéma DEPP : ``attendu`` / ``ex_*``) est
+        normalisée vers le format interne (``mot`` / ``fautes``) par
+        :func:`evaluation_dictee.models.normalize_grid`, et le schéma de la
+        config (``grid.scheme``) y est injecté : les codes produits et le
+        vocabulaire du prompt LLM en dépendent.
+        """
+        from ..models import normalize_grid
+
         candidates = [
             Path(__file__).resolve().parents[3] / "configs" / "grille_dictee_2015.json",
             Path("configs/grille_dictee_2015.json"),
         ]
         for p in candidates:
             if p.is_file():
-                return json.loads(p.read_text(encoding="utf-8"))
+                grid = normalize_grid(json.loads(p.read_text(encoding="utf-8")))
+                grid["scheme"] = self.cfg.grid_scheme
+                return grid
         return None
 
     # ------------------------------------------------------------------

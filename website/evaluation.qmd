@@ -53,3 +53,54 @@ Les temps mesurés sont **indicatifs** : la matrice de 40 copies a tourné
 **2 runs en parallèle** sur une même H100 (batch 64). Ils se comparent entre
 combinaisons, pas en valeur absolue — seul le run de contrôle (394 copies,
 non sollicité, 12,8 s/copy) donne un temps de référence isolé.
+
+## Codage (page [Codage](codage.html))
+
+Le mode de codage `correction` compare les **codes produits** par le pipeline
+(un LLM joue le correcteur expert) aux **codes experts** du CSV de correction
+de la dictée 2015. Les métriques ci-dessus (CER/WER, bootstrap) s'appliquent à
+la transcription ; celles-ci s'appliquent au codage.
+
+**Convention de codes (experts)** : `1` = correct, `9` = erreur (complète :
+`3` lexicale, `4` grammaticale, `5` les deux), `0` = absent, `i` = illisible
+(exclu des métriques : l'expert n'a pas rendu de jugement). **Lecture
+binaire** : **erreur ⟺ code ≠ « 1 »** — l'absent compte comme erreur (la faute
+« mot absent » doit être détectée).
+
+| Métrique | Définition | Signal recherché |
+| --- | --- | --- |
+| **Accord brut** | Part d'items dont le code modèle = code expert (multi-classes). | Accord global. |
+| **Kappa de Cohen** | Accord au-delà du hasard (matrice de confusion des codes). | Robuste à la répartition des classes. |
+| **F1 pondéré** | F1 par classe, moyenne pondérée par l'effectif de classe. | Justesse par type de code. |
+| **Rappel** | VP / (VP + FN) en lecture binaire : fautes de l'élève détectées. | Ne rater aucune faute. |
+| **Précision** | VP / (VP + FP) : erreurs signalées qui sont de vraies fautes. | Faux positifs. |
+| **Sur-correction** | 1 − rappel = FN / fautes expert : part des fautes **validées à tort** par le correcteur. | Un correcteur qui « corrige » ce qui n'est pas fautif… ou plutôt qui **laisse passer** la faute. |
+| **Sur-détection** | FP / (FP + VN) : mots corrects **sanctionnés à tort**. | Biais vers l'erreur. |
+| **ECE (B = 10)** | Écart moyen pondéré entre la confiance annoncée par item et l'accord observé dans chaque tranche. | Calibration de la confiance (≈ 0 bien calibré ; > 0,10 à recalibrer). |
+| **CER/WER corrigé** | CER/WER du **texte corrigé** (dictée reconstruite) au texte attendu de la grille, micro-moyenne (corpus = un seul texte), strict et normalisé. | Fidélité de la reconstitution complète. |
+
+**Intervalles de confiance** (règle du site public InseeFrLab/evaluation_dictee)
+: les 83 items d'une copie ne sont pas indépendants (un élève faible se trompe
+partout), donc :
+
+- une **proportion** (accord, rappel, précision, sur-correction, sur-détection)
+  : intervalle de **Wilson** corrigé du **design effect de Kish** de
+  *l'indicatrice concernée* — `deff = 1 + (m − 1) × ICC`, `ICC` par décomposition
+  ANOVA (variance entre copies / variance totale). Le design effect *appartient
+  à l'indicatrice*, pas au corpus : le deff du rappel (items en erreur chez
+  l'expert seulement) n'est pas celui de l'accord ;
+- le **kappa** : **bootstrap par grappes** — on rééchantillonne les **copies**
+  avec remise (1 000 tirages, graine 42, centiles 2,5/97,5) : le corriger par
+  un design effect de proportion le sur-corrigerait (rapport, pas moyenne
+  d'indicatrice) ;
+- la **prévalence d'erreur par item** : une observation par copie ⇒
+  observations indépendantes, **Wilson simple** (deff = 1).
+
+**Courbe de renvoi humain** : un item est renvoyé à un correcteur si sa
+confiance est inférieure au seuil (ou absente) ; on lit sur la courbe la part
+d'items à relire contre l'erreur résiduelle des items auto-validés (seuils
+0,0 → 1,0 par pas de 0,05).
+
+Calcul : `evaluation/src/evaluation_dictee/coding_metrics.py` (métriques,
+design effect, bootstrap) + `evaluation/scripts/coding_metrics.py` (agrégats
+par run/item/copie, exports `website/data/`).

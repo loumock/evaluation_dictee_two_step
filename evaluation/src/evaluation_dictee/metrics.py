@@ -40,6 +40,22 @@ def error_rate(ref: str, hyp: str) -> float:
     return Levenshtein.distance(ref, hyp) / max(len(ref), 1)
 
 
+def word_error_rate(ref: str, hyp: str) -> float:
+    """Vrai WER : distance de Levenshtein sur les suites de mots / nb de mots réf.
+
+    :func:`error_rate` est au niveau caractère ; ici la distance est comptée
+    entre séquences de mots (WER standard). Utile pour le texte corrigé, où
+    une faute de mot entière est l'unité pertinente.
+
+    Returns:
+        Le WER, ou 0.0 si la référence est vide.
+    """
+    rw, hw = ref.split(), hyp.split()
+    if not rw:
+        return 0.0
+    return Levenshtein.distance(rw, hw) / len(rw)
+
+
 def sdi_counts(ref: str, hyp: str) -> tuple[int, int, int]:
     """Compte les substitutions, suppressions et insertions (opérations SDI).
 

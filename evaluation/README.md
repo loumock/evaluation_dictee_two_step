@@ -55,9 +55,10 @@ Le run sauvegarde sa config résolue et écrit dans `out_dir` :
 | Dépasser le YAML | `evaluation-dictee --config configs/<exp>.yaml --limit 20 --transcriber trocr-large-fr` |
 | Sauvegarder la config résolue | `… --save-config ma_config.yaml` |
 
-> Les approches `end2end` / `two_stage` et le codage `llm`/`hybrid` exigent
-> llm.lab (`LLM_BASE_URL` + `LLM_API_KEY`) ; la pipeline `three_stage` avec
-> `coding.mode: alignment` tourne en local (GPU) et est testable de bout en bout.
+> Les approches `end2end` / `two_stage` et le codage `llm`/`hybrid`/`correction`
+> exigent llm.lab (`LLM_BASE_URL` + `LLM_API_KEY`) ; la pipeline `three_stage`
+> avec `coding.mode: alignment` tourne en local (GPU) et est testable de bout
+> en bout.
 > Voir [Configuration](#configuration) pour les secrets et les chemins de données.
 
 ## Description du projet
@@ -136,20 +137,39 @@ Points d'attention :
 - **Baselines pleine page** : les VLM déjà utilisés dans l'approche `end2end` servent de point de comparaison ; d'autres modèles OCR « vision-langage » (PaddleOCR-VL, dots.ocr, Qwen3-VL) peuvent être testés, sachant que leurs benchmarks publics portent surtout sur du texte imprimé.
 #### Étape 3 — Correction (codage des items)
  
-La dictée est **la même pour tous les élèves** : le texte attendu est connu. Cela permet d'éviter un « détecteur de fautes » généraliste et de s'appuyer sur la grille de codage, qui contient le mot attendu et les fautes connues par item. La grille est fournie par la DEPP et doit être placée dans `configs/grille_dictee_2015.json` ; sans elle, les runs sur la dictée 2015 ne produisent pas de codes (les pages sont marquées `uncoded`) :
- 
+La dictée est **la même pour tous les élèves** : le texte attendu est connu. Cela permet d'éviter un « détecteur de fautes » généraliste et de s'appuyer sur la grille de codage, qui contient le mot attendu et les fautes connues par item. La grille officielle DEPP est versionnée dans `configs/grille_dictee_2015.json` (schéma `attendu` / `ex_lexicale` / `ex_grammaticale` / `ex_les_deux`, normalisé vers le format interne `mot` / `fautes` par `models.normalize_grid`) ; sans elle, les runs sur la dictée 2015 ne produisent pas de codes (les pages sont marquées `uncoded`) :
+  
 1. **Alignement** de la transcription (lignes concaténées dans l'ordre de lecture) sur le texte de référence de la dictée.
 2. **Extraction** du segment transcrit correspondant à chaque item.
 3. **Codage** de l'item en le comparant au mot attendu et aux fautes connues de la grille.
-Trois modes sont envisagés (paramètre `coding.mode`) :
- 
+Quatre modes sont envisagés (paramètre `coding.mode`) :
+  
 | Mode | Principe | Intérêt / limite |
 |---|---|---|
 | `alignment` | alignement + règles de comparaison à la grille | déterministe, reproductible, rapide ; peut être mis en échec par un mauvais alignement ou par des fautes hors grille |
 | `llm` | un LLM texte reçoit la transcription et la grille, et renvoie les codes | plus souple sur les cas ambigus ; moins reproductible, risque de jugement erroné |
 | `hybrid` | règles pour les cas non ambigus, LLM pour le reste | compromis ; plus complexe à évaluer |
- 
+| `correction` | un LLM texte joue le **correcteur expert** : code (convention experts 1/9/0), correction (forme attendue) et **confiance** par item ; le texte corrigé est une sortie du codage (la transcription d'origine est conservée) | le plus proche du travail de la DEPP ; permet la courbe de renvoi humain (confiance) et la mesure du texte corrigé (CER/WER) |
+  
 Les items dont la lecture est incertaine (faible confiance de l'étape 2) peuvent être signalés à part, pour ne pas confondre erreur de lecture et faute de l'élève.
+
+**Mesure contre les codes experts** (après les runs, sans toucher aux copies) :
+
+```bash
+uv run python scripts/coding_metrics.py --base <dossier runs> \
+    --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv
+# → <base>/results/ (agrégats par run/item/copie + courbe de renvoi)
+# export pour le site (page « Codage ») :
+uv run python scripts/coding_metrics.py --base <dossier runs> --experts <…> --out ../website/data
+```
+
+Métriques : accord brut, kappa de Cohen, F1 pondéré, rappel/précision,
+sur-correction (1 − rappel), sur-détection (lecture binaire : erreur ⟺ code ≠
+« 1 »), ECE, courbe de renvoi humain, CER/WER du texte corrigé — avec les
+intervalles de confiance du site public (Wilson + design effect de Kish par
+indicatrice, bootstrap par grappes pour le kappa). Formules et conventions :
+`src/evaluation_dictee/coding_metrics.py` et la page [Évaluation &
+métriques](https://inseefrlab.github.io/evaluation_dictee/) du site public.
  
 ### Autres briques du projet
  
@@ -299,16 +319,16 @@ expérience = un YAML, reproductible.
 | `--segmenter` | `kraken-blla`, `kraken-legacy` | étape 1 (three_stage) |
 | `--segment-preset` | `blla_default`, `blla_mask_off`, … | preset Kraken (résultat du sweep) |
 | `--transcriber` | `trocr-large-en/fr`, `trocr-small-fr` | HTR (two_stage / three_stage) |
-| `--coding-mode` | `alignment` / `llm` / `hybrid` | étape 3 |
-| `--coding-model` | nom du LLM servi | si `coding-mode` = `llm`/`hybrid` |
+| `--coding-mode` | `alignment` / `llm` / `hybrid` / `correction` | étape 3 |
+| `--coding-model` | nom du LLM servi | si `coding-mode` = `llm`/`hybrid`/`correction` |
 | `--grid-scheme` | `simplifiee` / `complete` | schéma de la grille |
 | `--limit` | entier (0 = tout) | **nombre de résultats à traiter** |
 | `--seed`, `--device`, `--concurrency`, `--out-dir` | | reproductibilité / exécution |
 | `--config`, `--save-config` | YAML | base / dump résolu |
 | `--list-models`, `--dry-run`, `--interactive` | | découverte / prévisualisation |
 
-> Les approches `end2end` / `two_stage` et le codage `llm`/`hybrid` nécessitent
-> **llm.lab** (`LLM_BASE_URL` + `LLM_API_KEY`, voir [Configuration](#configuration)) ;
+> Les approches `end2end` / `two_stage` et le codage `llm`/`hybrid`/`correction`
+> nécessitent **llm.lab** (`LLM_BASE_URL` + `LLM_API_KEY`, voir [Configuration](#configuration)) ;
 > la pipeline `three_stage` avec `coding-mode alignment` tourne **en local**
 > (GPU) et est celle qui est testable de bout en bout aujourd'hui.
 
@@ -327,7 +347,8 @@ src/evaluation_dictee/
 │   ├── segment.py    # Kraken (BLLA/legacy), presets
 │   ├── htr.py        # TrOCR (chargement en cache)
 │   ├── vision.py     # VLM servi (API OpenAI-compatible, stdlib)
-│   └── coding.py     # codage alignment / llm / hybrid
+│   └── coding.py     # codage alignment / llm / hybrid / correction
+├── coding_metrics.py # métriques de codage (kappa, Wilson+deff, bootstrap)
 └── pipeline/runner.py# compose les stages selon l'approche, écrit les sorties
 ```
 
@@ -374,7 +395,7 @@ copies sont des **écritures d'élèves mineurs**; elles ne quittent jamais le S
 | **Dictée CM2 2015** - imagettes | `s3://projet-production-ecrits-depp/dictee_2015/` | ~3 469 copies scannées |
 | **Dictée CM2 2015** - codes experts | `s3://projet-production-ecrits-depp/resultat_dictee_2015.csv` | *gold standard*, 83 items par copie |
 | [**Scoledit**](https://e-calm.huma-num.fr/) (HTR) | `s3://projet-production-ecrits-depp/scoledit/{scans,annotation}/<niveau>/` | transcriptions humaines CP→CM2, fautes préservées |
-| **Grille de codage** | `configs/grille_dictee_2015.json` (à fournir) | mot attendu + fautes connues, par item ; structure : `{"items": [{"id", "mot", "fautes": [{"forme", "code"}]}]}` |
+| **Grille de codage** | `configs/grille_dictee_2015.json` (versionnée, schéma DEPP) | mot attendu + fautes connues, par item ; 83 items ; schéma officiel `{"id", "attendu", "type", "ex_lexicale", "ex_grammaticale", "ex_les_deux"}`, normalisé vers `{"id", "mot", "fautes": [{"forme", "code"}]}` par `models.normalize_grid` |
 | **Prédictions exportées** | `$S3_PREDICTIONS_PREFIX` (défaut `…/predictions`) | sorties de run, relues par les notebooks et le site |
  
 Les chemins d'entrée vivent **dans le YAML de chaque expérience**, pas dans `.env` :
@@ -424,9 +445,9 @@ dépassent les valeurs du YAML.
 | `vision.model` | VLM servi (end2end / two_stage), ex. `qwen3-vl` |
 | `segmentation.model` / `segmentation.preset` | segmenteur + preset Kraken (three_stage) |
 | `htr.model` | transcripteur HTR (two_stage / three_stage), ex. `trocr-large-fr` |
-| `coding.mode` | `alignment` / `llm` / `hybrid` |
-| `coding.model` | LLM servi si `coding.mode` = `llm` / `hybrid` |
-| `grid.scheme` | `simplifiee` (1/9/0) ou `complete` (1/3/4/5/9/0) |
+| `coding.mode` | `alignment` / `llm` / `hybrid` / `correction` |
+| `coding.model` | LLM servi si `coding.mode` = `llm` / `hybrid` / `correction` |
+| `grid.scheme` | `simplifiee` (3 codes) ou `complete` (6 codes) ; la signification des codes suit la convention du mode (locale 0/1/9 pour `alignment` ; experts 1/9/0 pour `correction`) |
 | `data.limit` | nombre de pages ; `null` = tout le corpus |
 | `data.scans` / `data.annotations` | chemins des données (S3 ou local) ; sinon racines par défaut du jeu |
 | `run.device` / `run.concurrency` / `run.out_dir` / `run.run_name` | exécution et sorties |
@@ -445,10 +466,10 @@ htr:                         # étape 2 — transcription HTR ligne à ligne
   model: trocr-large-en      # trocr-large-fr = candidat principal français
 
 coding:                      # étape 3 — codage
-  mode: alignment            # alignment (déterministe) | llm | hybrid
+  mode: alignment            # alignment (déterministe) | llm | hybrid | correction
 
 grid:
-  scheme: simplifiee         # simplifiee (1/9/0) | complete (1/3/4/5/9/0)
+  scheme: simplifiee         # simplifiee (3 codes) | complete (6 codes)
 
 data:
   limit: 10                  # null = tout le corpus

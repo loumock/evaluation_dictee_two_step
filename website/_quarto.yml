@@ -25,6 +25,8 @@ website:
         file: evaluation.qmd
       - text: "Résultats"
         file: resultats.qmd
+      - text: "Codage"
+        file: codage.qmd
 
 format:
   html:

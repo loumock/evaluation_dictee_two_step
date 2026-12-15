@@ -157,7 +157,7 @@ def interactive_prompt() -> dict:
         " 6. Mode de codage (étape 3) :", list(config_mod.CODING_MODES), default="alignment"
     )
     cli["coding_mode"] = coding_mode
-    if coding_mode in ("llm", "hybrid"):
+    if coding_mode in ("llm", "hybrid", "correction"):
         cli["coding_model"] = _ask(
             "     Modèle de codage (LLM servi, ex. nom llm.lab) :", default=None
         )
@@ -268,7 +268,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="mode de codage (étape 3)",
     )
-    g.add_argument("--coding-model", default=None, help="LLM servi si coding-mode = llm/hybrid")
+    g.add_argument(
+        "--coding-model", default=None, help="LLM servi si coding-mode = llm/hybrid/correction"
+    )
     g.add_argument(
         "--grid-scheme",
         choices=list(config_mod.GRID_SCHEMES),

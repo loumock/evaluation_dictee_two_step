@@ -1,0 +1,737 @@
+---
+title: "Codage"
+---
+
+<!--
+Câblage de la page : les cellules Python (echo: false, jamais affichées)
+RE-CHARGENT les agrégats versionnés (website/data/) et recalculent tableaux
+et figures au rendu — aucun pipeline n'est réexécuté, aucune figure n'est
+figée. Toute défaillance laisse la page rendable avec des « — ».
+Voir website/_analyse.py.
+-->
+
+## Ce que compare cette page
+
+La DEPP veut automatiser la correction des dictées : pour chaque item
+(83 par dictée) et chaque copie, il faut savoir **si l'élève s'est trompé**,
+et de quelle façon. Cette page compare les **codes produits par la
+pipeline** — en mode de codage `correction`, un LLM servi joue le
+**correcteur expert** et renvoie par item un code, une correction et une
+**confiance** — aux **codes experts** du CSV de correction de la dictée
+2015, ligne par ligne (item par item, copie par copie).
+
+**Lecture binaire des métriques** : **erreur ⟺ code ≠ « 1 »** — l'absent
+(« 0 ») compte comme erreur, car la faute « mot absent » doit être
+détectée. Les items illisibles chez l'expert (« i ») sont exclus des
+métriques : l'expert n'a pas rendu de jugement, il n'y a rien à comparer.
+Chaque métrique renvoie à sa définition sur la page
+[Évaluation & métriques](evaluation.html#codage).
+
+## Synthèse — codage de la dictée
+
+Une colonne par run. Les **intervalles de confiance à 95 %** entre
+crochets sont corrigés de la **structure en grappes** des données :
+les observations ne sont pas des items isolés mais 83 items par copie,
+et les items d'une même copie se ressemblent (mêmes élève, même écriture).
+Sans cette correction, ils seraient deux à trois fois trop étroits — voir
+[intervalles de confiance](evaluation.html#codage).
+
+```{python}
+#| echo: false
+import sys
+
+sys.path.insert(0, ".")
+import _analyse as A
+from IPython.display import HTML, display
+
+PER_ITEM, PER_COPY, REFERRAL, CODAGE = A.charger_codage()
+RUNS = A.runs_codage(CODAGE)
+if not CODAGE or PER_ITEM.empty:
+    display(HTML(A.callout_html(
+        "warning", "Données indisponibles",
+        "Les agrégats de codage ne sont pas encore exportés dans website/data/ "
+        "(coding_metrics.json, per_item.csv, per_copy_coding.csv, "
+        "referral_curve.csv). Après un run de mode correction (SSP Cloud, "
+        "LLM_BASE_URL + LLM_API_KEY), l'export se fait avec "
+        "« uv run python scripts/coding_metrics.py --base <dossier de travail> "
+        "--experts <CSV experts> --out ../website/data », puis un nouveau "
+        "rendu du site. En attendant, les figures de la page sont vides.",
+    )))
+elif CODAGE:
+    specs = [
+        ("Accord brut", "accord_brut", "accord-brut", lambda t: A.pct_ic(*t)),
+        ("Kappa de Cohen", "kappa", "kappa-de-cohen", lambda t: A.ic(*t)),
+        ("Rappel des erreurs", "rappel", "rappel-des-erreurs", lambda t: A.pct_ic(*t)),
+        ("Précision sur les erreurs", "precision", "precision-sur-les-erreurs", lambda t: A.pct_ic(*t)),
+        ("Taux de sur-correction", "sur_correction", "sur-correction", lambda t: A.pct_ic(*t)),
+        ("Taux de sur-détection", "sur_detection", "sur-detection", lambda t: A.pct_ic(*t)),
+        ("F1 pondéré", "f1_pondere", "f1-pondere", lambda t: A.num(t[0])),
+        ("ECE (calibration)", "ece", "ece-calibration", lambda t: A.num(t[0])),
+        ("CER corrigé strict", "cer_corrige_strict", "cerwer-du-texte-corrige", lambda t: A.num(t[0])),
+        ("CER corrigé normalisé", "cer_corrige_norm", "cerwer-du-texte-corrige", lambda t: A.num(t[0])),
+        ("WER corrigé strict", "wer_corrige_strict", "cerwer-du-texte-corrige", lambda t: A.num(t[0])),
+        ("WER corrigé normalisé", "wer_corrige_norm", "cerwer-du-texte-corrige", lambda t: A.num(t[0])),
+    ]
+    lignes = []
+    for lib, cle, anc, fmt in specs:
+        lignes.append(
+            [(f"**{lib}**", f"evaluation.html#{anc}")]
+            + [fmt(A.triple(CODAGE[r], cle)) for r in RUNS]
+        )
+    lignes.append(
+        ["**Items écartés** (illisible expert / non codés)"]
+        + [
+            f"{CODAGE[r].get('n_illisible', '—')} / {CODAGE[r].get('n_manquants', '—')}"
+            for r in RUNS
+        ]
+    )
+    display(HTML(A.table_html(
+        ["Métrique"] + [A.libelle_run(r) for r in RUNS],
+        lignes,
+        f"Lecture binaire : erreur ⟺ code ≠ « 1 ». **Sur-correction** = 1 − rappel "
+        "(fautes de l'élève validées à tort : la faute passe inaperçue) ; "
+        f"**sur-détection** = mots corrects sanctionnés à tort. ECE = écart moyen "
+        "entre la confiance annoncée par item et l'accord observé (0 = bien "
+        "calibré). CER/WER corrigé = fidélité du texte corrigé au texte attendu "
+        "de la grille (0 = texte exact).",
+    )))
+```
+
+## Prévalence d'erreur par item
+
+**Objectif DEPP** : calculer le nombre d'erreurs par item — c'est la
+matière première du taux de réussite publié par item.
+
+Chaque point est un item de la dictée : en abscisse, la part de copies
+avec une erreur **selon l'expert** ; en ordonnée, la même part **selon
+le modèle**. Un point **sous la diagonale** signifie que le modèle
+**sous-estime** la difficulté de cet item ; un point au-dessus, qu'il la
+surestime. Les traits fins sont les intervalles de Wilson à 95 % —
+**sans** correction de clustering, et c'est volontaire : pour un item
+donné, il y a exactement *une* observation par copie, chacune venant
+d'un élève différent.
+
+```{python}
+#| echo: false
+#| fig-cap: "Prévalence d'erreur par item — expert (abscisse) vs modèle (ordonnée). Chaque point est un item ; traits fins = IC de Wilson 95 % ; pointillés = diagonal (prévalence identique)."
+if not PER_ITEM.empty:
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(7, 6))
+    m = 0.0
+    for k, run in enumerate(RUNS):
+        s = PER_ITEM[PER_ITEM["run"] == run].dropna(
+            subset=["prev_expert", "prev_modele"]
+        )
+        if s.empty:
+            continue
+        x = (s["prev_expert"] * 100).to_numpy()
+        y = (s["prev_modele"] * 100).to_numpy()
+        xb = ((s["prev_expert"] - s["prev_expert_bas"]).clip(lower=0) * 100).to_numpy()
+        xh = ((s["prev_expert_haut"] - s["prev_expert"]).clip(lower=0) * 100).to_numpy()
+        yb = ((s["prev_modele"] - s["prev_modele_bas"]).clip(lower=0) * 100).to_numpy()
+        yh = ((s["prev_modele_haut"] - s["prev_modele"]).clip(lower=0) * 100).to_numpy()
+        ax.errorbar(x, y, xerr=(xb, xh), yerr=(yb, yh), fmt="none",
+                    ecolor=A.couleur_run(k), elinewidth=0.8, capsize=1.5, alpha=0.7)
+        ax.scatter(x, y, s=24, color=A.couleur_run(k), alpha=0.8,
+                   label=A.libelle_run(run), zorder=3)
+        m = max(m, float(x.max()), float(y.max()))
+    m = max(m, 5.0)
+    ax.plot([0, m + 3], [0, m + 3], "k--", lw=1, alpha=0.4)
+    ax.set_xlabel("Prévalence d'erreur chez l'expert (% des copies)")
+    ax.set_ylabel("Prévalence d'erreur selon le modèle (% des copies)")
+    ax.set_title("Prévalence d'erreur par item — expert vs modèle")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    entetes = ["Fidélité de la hiérarchie de difficulté"] + [A.libelle_run(r) for r in RUNS]
+    paires = [
+        (s["prev_expert"].to_numpy(dtype=float), s["prev_modele"].to_numpy(dtype=float))
+        for s in (PER_ITEM[PER_ITEM["run"] == r] for r in RUNS)
+    ]
+    stats = [
+        ("Pearson r", lambda x, y: A.num(A.pearson(x, y), 3)),
+        ("Spearman ρ", lambda x, y: A.num(A.spearman(x, y), 3)),
+        ("Pente", lambda x, y: A.num(A.pente_r2(x, y)[0], 3)),
+        ("R²", lambda x, y: A.num(A.pente_r2(x, y)[1], 3)),
+    ]
+    lignes = [[lib] + [f(x, y) for x, y in paires] for lib, f in stats]
+    lignes.append(
+        ["Biais moyen"]
+        + [
+            f"{float((y - x).mean()) * 100:+.2f} pts" if len(x) else "—"
+            for x, y in paires
+        ]
+    )
+    display(HTML(A.table_html(
+        entetes, lignes,
+        "Le modèle retrouve-t-il le bon **classement** des items, du plus facile au "
+        "plus difficile ? Spearman ρ élevé = hiérarchie fidèle ; pente proche de 1 "
+        "= amplitude fidèle ; biais moyen ≠ 0 = prévalences globalement décalées.",
+    )))
+```
+
+## Distribution du nombre d'erreurs par copie
+
+Trois vues : **erreurs totales**, **fautes d'orthographe seules**
+(code 9) et **mots absents** (code 0). Un décalage des **moyennes**
+révèle un biais systématique (le modèle trouve toujours trop/peu
+d'erreurs) ; un décalage des **formes** révèle un biais qui dépend du
+niveau de l'élève (le modèle échoue surtout sur les copies difficiles,
+par exemple).
+
+```{python}
+#| echo: false
+#| fig-cap: "Distribution du nombre d'erreurs par copie — expert (gris) vs modèle : erreurs totales, fautes d'orthographe (code 9) et mots absents (code 0)."
+if not PER_COPY.empty and "n_err9_expert" in PER_COPY.columns:
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    run0 = RUNS[0]
+    s0 = PER_COPY[PER_COPY["run"] == run0]
+    vues = [
+        ("Erreurs totales", "n_err_expert", "n_err_model"),
+        ("Fautes d'orthographe (code 9)", "n_err9_expert", "n_err9_model"),
+        ("Mots absents (code 0)", "n_absent_expert", "n_absent_model"),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4))
+    for ax, (titre, ce, cm) in zip(axes, vues):
+        maxv = max(int(s0[ce].max()), int(PER_COPY[cm].max()), 1)
+        bins = np.arange(-0.5, maxv + 1.5, 1)
+        ax.hist(s0[ce], bins=bins, color="#9aa0a6", alpha=0.8, label="Expert")
+        for k, run in enumerate(RUNS):
+            s = PER_COPY[PER_COPY["run"] == run]
+            ax.hist(s[cm], bins=bins, color=A.couleur_run(k), alpha=0.55,
+                    label=A.libelle_run(run))
+        ax.set_title(titre, fontsize=10)
+        ax.set_xlabel("Nombre d'erreurs par copie")
+        ax.tick_params(axis="x", labelrotation=30)
+    axes[0].set_ylabel("Nombre de copies")
+    axes[0].legend(fontsize=8)
+    fig.tight_layout()
+    lignes = []
+    for titre, ce, cm in vues:
+        stats = [s0[ce].mean(), s0[ce].median(), s0[ce].std(ddof=0),
+                 s0[ce].quantile(0.25), s0[ce].quantile(0.75), int(s0[ce].max())]
+        lignes.append([f"**{titre}**", "Expert"] + [A.num(v, 2) for v in stats] + ["—", "—"])
+        for run in RUNS:
+            s = PER_COPY[PER_COPY["run"] == run]
+            stats = [s[cm].mean(), s[cm].median(), s[cm].std(ddof=0),
+                     s[cm].quantile(0.25), s[cm].quantile(0.75), int(s[cm].max())]
+            d, p = A.ks_stat(s0[ce].to_numpy(), s[cm].to_numpy())
+            lignes.append([f"↳ {A.libelle_run(run)}", "Modèle"]
+                          + [A.num(v, 2) for v in stats] + [A.num(d, 3), A.num(p, 3)])
+    display(HTML(A.table_html(
+        ["Vue", "Série", "Moyenne", "Médiane", "Écart-type", "Q1", "Q3", "Max", "KS D", "KS p"],
+        lignes,
+        "Test de Kolmogorov–Smirnov (deux échantillons, p asymptotique) : D = distance "
+        "maximale entre les deux fonctions de répartition ; p petit = les distributions "
+        "diffèrent statistiquement (même quand l'écart est petit, avec beaucoup de copies).",
+    )))
+```
+
+## Nombre d'erreurs modèle vs expert, copie par copie
+
+**Objectif DEPP** : le modèle reproduit-il le **classement des élèves** ?
+Une corrélation forte et une **pente proche de 1** signent un classement
+fidèle, même si le niveau absolu est biaisé — c'est ce que la DEPP
+publie (répartition des élèves par niveau d'écriture).
+
+```{python}
+#| echo: false
+#| fig-cap: "Nombre d'erreurs par copie : modèle (ordonnée) vs expert (abscisse). Chaque point est une copie ; droite pleine = régression linéaire ; pointillés = égalité."
+if not PER_COPY.empty:
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    run0 = RUNS[0]
+    s0 = PER_COPY[PER_COPY["run"] == run0]
+    m = max(int(s0["n_err_expert"].max()), int(PER_COPY["n_err_model"].max()), 1)
+    fig, ax = plt.subplots(figsize=(7, 6))
+    for k, run in enumerate(RUNS):
+        s = PER_COPY[PER_COPY["run"] == run]
+        x = s["n_err_expert"].to_numpy(dtype=float)
+        y = s["n_err_model"].to_numpy(dtype=float)
+        ax.scatter(x, y, s=20, alpha=0.4, color=A.couleur_run(k),
+                   label=A.libelle_run(run))
+        pente, _ = A.pente_r2(x, y)
+        if not np.isnan(pente):
+            xs = np.array([0.0, float(m)])
+            ax.plot(xs, pente * xs + (y.mean() - pente * x.mean()),
+                    color=A.couleur_run(k), lw=1.3, alpha=0.8)
+    ax.plot([0, m + 1], [0, m + 1], "k--", lw=1, alpha=0.4)
+    ax.set_xlabel("Erreurs (expert)")
+    ax.set_ylabel("Erreurs (modèle)")
+    ax.set_title("Erreurs par copie — modèle vs expert")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    paires = [
+        (s["n_err_expert"].to_numpy(dtype=float), s["n_err_model"].to_numpy(dtype=float))
+        for s in (PER_COPY[PER_COPY["run"] == r] for r in RUNS)
+    ]
+    stats = [
+        ("Pearson r", lambda x, y: A.num(A.pearson(x, y), 3)),
+        ("Spearman ρ", lambda x, y: A.num(A.spearman(x, y), 3)),
+        ("Kendall τ", lambda x, y: A.num(A.kendall_tau(x, y), 3)),
+        ("Pente", lambda x, y: A.num(A.pente_r2(x, y)[0], 3)),
+        ("R²", lambda x, y: A.num(A.pente_r2(x, y)[1], 3)),
+    ]
+    lignes = [[lib] + [f(x, y) for x, y in paires] for lib, f in stats]
+    display(HTML(A.table_html(
+        ["Fidélité du classement des copies"] + [A.libelle_run(r) for r in RUNS],
+        lignes,
+        "Le classement des copies (proxy du niveau des élèves) est-il conservé ? "
+        "Pente < 1 : le modèle écrase la variance (les mauvais élèves ne semblent "
+        "pas assez mauvais) ; pente > 1 : il l'amplifie.",
+    )))
+```
+
+## Métriques d'accord selon la difficulté de la copie
+
+L'accord se dégrade-t-il sur les copies difficiles ? Les copies sont
+découpées en groupes de difficulté croissante : une fois selon le nombre
+d'erreurs vues par l'**expert** (difficulté réelle), une fois selon celui
+vu par le **modèle** (difficulté perçue). Si l'accord chute sur les
+copies difficiles, le codage automatique est d'autant moins fiable là où
+la correction humaine compte le plus.
+
+```{python}
+#| echo: false
+#| fig-cap: "Accord, kappa, rappel et précision selon la difficulté de la copie — difficulté réelle (erreurs vues par l'expert, haut) et difficulté perçue (erreurs vues par le modèle, bas). Erreurs verticales = IC 95 % (moyenne des copies du groupe)."
+if not PER_COPY.empty and "n_vp" in PER_COPY.columns:
+    import numpy as np
+    import pandas as pd
+    import matplotlib.pyplot as plt
+
+    def _groupes(v: pd.Series) -> pd.Series:
+        if v.nunique() < 2:
+            return pd.Series(1, index=v.index, dtype=float)
+        try:
+            return pd.qcut(v, min(8, int(v.nunique())), duplicates="drop")
+        except ValueError:
+            return pd.cut(v, bins=min(8, int(v.nunique())), duplicates="drop")
+
+    def _kappa_binaire(df: pd.DataFrame) -> pd.Series:
+        n = df["n_vp"] + df["n_fn"] + df["n_fp"] + df["n_vn"]
+        po = (df["n_vp"] + df["n_vn"]) / n
+        p1 = (df["n_vp"] + df["n_fn"]) / n
+        p2 = (df["n_vp"] + df["n_fp"]) / n
+        pe = p1 * p2 + (1 - p1) * (1 - p2)
+        return (po - pe) / (1 - pe).replace(0, np.nan)
+
+    def _mets(df: pd.DataFrame) -> pd.DataFrame:
+        out = pd.DataFrame(index=df.index)
+        out["accord"] = df["accord"]
+        out["kappa"] = _kappa_binaire(df)
+        out["rappel"] = df["n_vp"] / (df["n_vp"] + df["n_fn"]).replace(0, np.nan)
+        out["precision"] = df["n_vp"] / (df["n_vp"] + df["n_fp"]).replace(0, np.nan)
+        return out
+
+    sources = [
+        ("n_err_expert", "difficulté réelle (erreurs vues par l'expert)"),
+        ("n_err_model", "difficulté perçue (erreurs vues par le modèle)"),
+    ]
+    mesures = [
+        ("accord", "Accord", True),
+        ("kappa", "Kappa", False),
+        ("rappel", "Rappel", True),
+        ("precision", "Précision", True),
+    ]
+    fig, axes = plt.subplots(2, 4, figsize=(15, 7), sharey="col")
+    for li, (col, titre_ligne) in enumerate(sources):
+        for ci, (mcle, mlib, est_pct) in enumerate(mesures):
+            ax = axes[li, ci]
+            for k, run in enumerate(RUNS):
+                s = PER_COPY[PER_COPY["run"] == run].dropna(subset=[col])
+                if len(s) < 3 or s[col].nunique() < 2:
+                    continue
+                mets = _mets(s)
+                g = _groupes(s[col])
+                centres = s.groupby(g)[col].median()
+                vals = mets[mcle].groupby(g).agg(["mean", "std", "count"])
+                sem = 1.96 * vals["std"].fillna(0) / np.sqrt(vals["count"])
+                y = vals["mean"] * 100 if est_pct else vals["mean"]
+                err = sem * 100 if est_pct else sem
+                x = [centres.loc[i] for i in vals.index]
+                ax.errorbar(x, y.to_numpy(), yerr=err.to_numpy(), marker="o", ms=5,
+                            color=A.couleur_run(k), ecolor=A.couleur_run(k), capsize=3,
+                            alpha=0.85, label=A.libelle_run(run))
+            ax.set_title(mlib, fontsize=10)
+            if li == 0:
+                ax.set_ylabel("%" if est_pct else "kappa")
+            if li == 1:
+                ax.set_xlabel("Difficulté (médiane du nombre d'erreurs du groupe)")
+            if li == 1 and ci == 3:
+                ax.legend(fontsize=7)
+    fig.suptitle("Métriques d'accord selon la difficulté de la copie", y=1.02)
+    fig.tight_layout()
+```
+
+## Décomposition des désaccords
+
+Chaque désaccord n'a pas les mêmes conséquences :
+
+- **sur-correction** (expert : erreur → modèle : correct) — une faute de
+  l'élève est passée inaperçue, son niveau est **surestimé** ;
+- **sur-détection** (expert : correct → modèle : erreur) — un mot
+  correctement écrit est sanctionné, l'élève est **pénalisé à tort**.
+
+Le tableau détaille chaque transition `code expert → code modèle`, soit
+la matrice de confusion mise à plat (codes simplifiés : `1` correct,
+`9` erreur, `0` absent). Les codes manquants du modèle n'y figurent pas
+(voir « Items écartés » dans la synthèse).
+
+```{python}
+#| echo: false
+if CODAGE:
+    def _cellules(run):
+        conf = CODAGE[run].get("confusion") or {}
+        labels = conf.get("labels", [])
+        mat = conf.get("matrice", [])
+        return {
+            (labels[i], labels[j]): mat[i][j]
+            for i in range(len(labels))
+            for j in range(len(labels))
+        }
+
+    cellules = {run: _cellules(run) for run in RUNS}
+    paires = sorted(
+        {p for c in cellules.values() for p, v in c.items() if p[0] != p[1] and v},
+        key=lambda p: -sum(c.get(p, 0) for c in cellules.values()),
+    )
+    lignes = []
+    for p in paires:
+        ligne = [f"<code>expert:{p[0]} → modèle:{p[1]}</code>"]
+        for run in RUNS:
+            n = cellules[run].get(p, 0)
+            total = sum(v for k, v in cellules[run].items() if k[0] != k[1])
+            ligne.append(f"{n:,} ({100.0 * n / total:.1f} %)" if total else "0 (—)")
+        lignes.append(ligne)
+    display(HTML(A.table_html(
+        ["Transition expert → modèle"] + [A.libelle_run(r) for r in RUNS],
+        lignes,
+        "Effectif et part parmi les désaccords du run. "
+        "<code>expert:9 → modèle:1</code> = sur-correction (faute inaperçue) ; "
+        "<code>expert:1 → modèle:9</code> et <code>expert:1 → modèle:0</code> = "
+        "sur-détection (mot correct sanctionné) ; "
+        "<code>expert:9 → modèle:0</code> = faute mal catégorisée (détección, type "
+        "d'erreur différent).",
+    )))
+```
+
+## Accord par item
+
+Accord entre modèle et expert pour chacun des items, avec **intervalle
+de confiance à 95 %**. Les items sont **triés par accord croissant**
+: ceux du haut du graphique sont les plus problématiques — les mots où
+le codage automatique ne peut pas faire confiance.
+
+```{python}
+#| echo: false
+#| fig-cap: "Accord modèle–expert par item (trié par accord croissant, le haut = le plus problématique). Traits = IC 95 % (Wilson + design effect de Kish) ; points = autres runs."
+if not PER_ITEM.empty:
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    run0 = RUNS[0]
+    sel = PER_ITEM[PER_ITEM["run"] == run0].dropna(subset=["accord"]).sort_values("accord")
+    if not sel.empty:
+        ids = [str(v) for v in sel["item_id"]]
+        y = np.arange(len(sel))[::-1]
+        fig, ax = plt.subplots(figsize=(8, 11))
+        ax.barh(y, sel["accord"] * 100, color="#1f77b4", alpha=0.6, height=0.7)
+        err = (
+            ((sel["accord"] - sel["accord_bas"]).clip(lower=0) * 100).to_numpy(),
+            ((sel["accord_haut"] - sel["accord"]).clip(lower=0) * 100).to_numpy(),
+        )
+        ax.errorbar(sel["accord"] * 100, y, xerr=err, fmt="none", ecolor="#555555",
+                    capsize=1, lw=0.8)
+        for k, run in enumerate(RUNS[1:], start=1):
+            s = PER_ITEM[PER_ITEM["run"] == run].set_index("item_id").reindex(sel["item_id"])
+            ax.scatter(s["accord"] * 100, y, s=16, color=A.couleur_run(k), zorder=3,
+                       label=A.libelle_run(run))
+        ax.set_yticks(y)
+        ax.set_yticklabels(ids, fontsize=6)
+        ax.set_xlabel("Accord (%)")
+        ax.set_xlim(0, 105)
+        ax.set_title(f"Accord par item — {A.libelle_run(run0)} ({len(sel)} items)")
+        if len(RUNS) > 1:
+            ax.legend(fontsize=7, loc="lower right")
+        fig.tight_layout()
+```
+
+## Kappa par item
+
+Même lecture que ci-dessus, avec le **kappa de Cohen** au lieu de
+l'accord brut. Le kappa retire l'accord qu'on obtiendrait **par hasard**,
+et ce hasard dépend de la part d'élèves qui se trompent sur l'item : il
+corrige ce qui gonfle l'accord brut sur les items faciles (un modèle qui
+valide tout obtient un accord élevé sur un mot que presque tout le monde
+réussit, mais un kappa nul). Repères de Landis et Koch : **0,6** (accord
+« substantiel ») et **0,8** (« presque parfait »). Les items sans aucun
+désaccord chez l'expert ont un kappa indéfini (barres grises).
+
+```{python}
+#| echo: false
+#| fig-cap: "Kappa de Cohen modèle–expert par item (trié par kappa croissant, le haut = le plus problématique). Repères : 0,6 substantiel, 0,8 presque parfait (Landis & Koch). Barres grises = kappa indéfini (aucun désaccord expert)."
+if not PER_ITEM.empty:
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    run0 = RUNS[0]
+    sel = PER_ITEM[PER_ITEM["run"] == run0].copy()
+    sel["_tri"] = sel["kappa"].fillna(10.0)
+    sel = sel.sort_values("_tri")
+    if not sel.empty:
+        ids = [str(v) for v in sel["item_id"]]
+        y = np.arange(len(sel))[::-1]
+        definis = sel["kappa"].notna().to_numpy()
+        fig, ax = plt.subplots(figsize=(8, 11))
+        ax.barh(y[definies] if False else y[definies] if False else y[definies],
+                sel.loc[definies, "kappa"], color="#1f77b4", alpha=0.6, height=0.7)
+        ax.barh(y[~definies], 0, color="#cccccc", height=0.7)
+        ax.axhline(0.6, color="gray", ls=":", lw=1)
+        ax.axhline(0.8, color="gray", ls=":", lw=1)
+        ax.text(1.01, 0.6, "0,6 — substantiel", fontsize=7, va="center", color="gray")
+        ax.text(1.01, 0.8, "0,8 — presque parfait", fontsize=7, va="center", color="gray")
+        ax.set_yticks(y)
+        ax.set_yticklabels(ids, fontsize=6)
+        ax.set_xlabel("Kappa de Cohen")
+        ax.set_xlim(-0.05, 1.15)
+        n_nan = int((~definies).sum())
+        ax.set_title(
+            f"Kappa par item — {A.libelle_run(run0)}"
+            + (f" ({n_nan} items sans désaccord expert)" if n_nan else "")
+        )
+        fig.tight_layout()
+```
+
+## Sur-correction et sur-détection par item
+
+Les deux façons de se tromper, item par item (définitions sur la page
+[Évaluation & métriques](evaluation.html#codage)) :
+
+- **sur-correction** (premier graphique) : part des fautes de l'élève que
+  le modèle **valide à tort**. La faute passe inaperçue et le niveau de
+  l'élève est surestimé.
+- **sur-détection** (second graphique) : part des mots écrits
+  correctement que le modèle **sanctionne**. L'élève est pénalisé à tort.
+
+**Plus bas = mieux**, sur les deux graphiques. Les items sont triés par
+taux décroissant : ceux du haut sont ceux où le modèle se trompe le
+plus. Les intervalles sont des Wilson à 95 % (une observation par copie
+et par item) ; ils sont larges quand l'item compte peu de fautes, le
+taux reposant alors sur peu de cas.
+
+```{python}
+#| echo: false
+#| fig-cap: "Sur-correction (gauche : part des fautes expert validées à tort) et sur-détection (droite : part des mots corrects sanctionnés), par item, triés par taux décroissant. Traits = IC de Wilson 95 %."
+if not PER_ITEM.empty:
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    run0 = RUNS[0]
+    sel = PER_ITEM[PER_ITEM["run"] == run0].copy()
+    sel["n_fautes"] = (sel["prev_expert"] * sel["n"]).round()
+    sel["n_corrects"] = sel["n"] - sel["n_fautes"]
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 11))
+    for ax, taux, denom, titre, coul in (
+        (ax1, "sur_correction", "n_fautes", "Sur-correction — fautes non détectées", "#d62728"),
+        (ax2, "sur_detection", "n_corrects", "Sur-détection — mots corrects sanctionnés", "#ff7f0e"),
+    ):
+        s = sel.dropna(subset=[taux, denom])
+        s = s[s[denom] > 0].sort_values(taux, ascending=False)
+        if s.empty:
+            ax.set_visible(False)
+            continue
+        y = np.arange(len(s))[::-1]
+        k = (s[taux] * s[denom]).round()
+        ic_lo = np.array([A.wilson(a, b)[1] for a, b in zip(k, s[denom])])
+        ic_hi = np.array([A.wilson(a, b)[2] for a, b in zip(k, s[denom])])
+        v = s[taux].to_numpy() * 100
+        ax.barh(y, v, color=coul, alpha=0.6, height=0.7)
+        ax.errorbar(v, y, xerr=(v - ic_lo * 100, ic_hi * 100 - v), fmt="none",
+                    ecolor="#555555", capsize=1, lw=0.8)
+        ax.set_yticks(y)
+        ax.set_yticklabels(s["item_id"].astype(str), fontsize=6)
+        ax.set_xlabel("Taux (%)")
+        ax.set_xlim(0, 105)
+        ax.set_title(f"{titre}\n({len(s)} items)")
+    fig.tight_layout()
+```
+
+## Biais net par item
+
+Pour un **indicateur publié** (taux de réussite d'un item),
+sur-correction et sur-détection se compensent : ce qui compte est leur
+**solde**. Le **biais net** est la prévalence d'erreur selon le modèle
+moins celle de l'expert, en points de pourcentage :
+
+- **Négatif** : le modèle trouve moins de fautes que l'expert — le taux
+  de réussite publié de l'item serait **surestimé** ;
+- **Positif** : le modèle trouve trop de fautes — il serait
+  **sous-estimé** ;
+- **Proche de 0** : l'indicateur est juste, même si le modèle se
+  trompe sur des copies individuelles. C'est l'absence de biais qu'il
+  faut viser, pas l'accord parfait.
+
+Les items sont triés du biais le plus négatif au plus positif.
+L'intervalle est un IC normal à 95 % sur la différence **appariée**
+(le modèle et l'expert jugent les mêmes copies).
+
+```{python}
+#| echo: false
+#| fig-cap: "Biais net par item (prévalence modèle − prévalence expert, en points), trié du plus négatif au plus positif. Rouge = sur-détection (biais positif), vert = sous-détection. Traits = IC 95 % sur la différence appariée."
+if not PER_ITEM.empty:
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    run0 = RUNS[0]
+    sel = PER_ITEM[PER_ITEM["run"] == run0].dropna(subset=["biais_net"]).sort_values("biais_net")
+    if not sel.empty:
+        ids = [str(v) for v in sel["item_id"]]
+        y = np.arange(len(sel))[::-1]
+        v = sel["biais_net"].to_numpy() * 100
+        couleurs = np.where(v >= 0, "#d62728", "#2ca02c")
+        fig, ax = plt.subplots(figsize=(8, 11))
+        ax.barh(y, v, color=couleurs, alpha=0.7, height=0.7)
+        err = (
+            (v - sel["biais_net_bas"].to_numpy() * 100),
+            (sel["biais_net_haut"].to_numpy() * 100 - v),
+        )
+        ax.errorbar(v, y, xerr=err, fmt="none", ecolor="#555555", capsize=1, lw=0.8)
+        ax.axvline(0, color="black", lw=0.8)
+        ax.set_yticks(y)
+        ax.set_yticklabels(ids, fontsize=6)
+        ax.set_xlabel("Biais net (points de pourcentage)")
+        ax.set_title(f"Biais net par item — {A.libelle_run(run0)}")
+        fig.tight_layout()
+```
+
+## Accord par copie
+
+Distribution de l'accord **par copie** (part d'items codés exactement
+comme l'expert), et lien entre difficulté de la copie et accord :
+l'accord chute-t-il sur les copies où l'élève se trompe le plus ?
+
+```{python}
+#| echo: false
+#| fig-cap: "Distribution de l'accord par copie (gauche) et lien entre difficulté de la copie (erreurs expert) et accord (droite), par run."
+if not PER_COPY.empty:
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.5))
+    for k, run in enumerate(RUNS):
+        s = PER_COPY[PER_COPY["run"] == run]
+        lib = A.libelle_run(run)
+        ax1.hist(s["accord"].dropna(), bins=np.arange(0, 1.05, 0.05),
+                 color=A.couleur_run(k), alpha=0.5, label=lib)
+        x = s["n_err_expert"].to_numpy(dtype=float)
+        y = s["accord"].to_numpy(dtype=float)
+        m = np.isfinite(x) & np.isfinite(y)
+        ax2.scatter(x[m], y[m], s=18, alpha=0.4, color=A.couleur_run(k), label=lib)
+        pente, _ = A.pente_r2(x[m], y[m])
+        if not np.isnan(pente):
+            xs = np.array([float(x.min()), float(x.max())])
+            ax2.plot(xs, pente * xs + (y[m].mean() - pente * x[m].mean()),
+                     color=A.couleur_run(k), lw=1.2, alpha=0.8)
+    ax1.set_xlabel("Accord par copie")
+    ax1.set_ylabel("Nombre de copies")
+    ax1.legend(fontsize=7)
+    ax2.set_xlabel("Erreurs (expert)")
+    ax2.set_ylabel("Accord")
+    ax2.set_title("Accord selon la difficulté de la copie")
+    fig.tight_layout()
+```
+
+## Stratégie de renvoi vers un correcteur humain
+
+**Question opérationnelle** : combien d'items faut-il renvoyer en
+correction humaine pour garder l'erreur résiduelle basse sur les items
+auto-validés ? On trie les items par **confiance** du correcteur et on
+renvoie ceux dont la confiance est sous le seuil (ou absente). La DEPP
+lit sur la courbe son point de fonctionnement : par exemple, accepter 10
+% d'erreur résiduelle coûte X % de relecture.
+
+```{python}
+#| echo: false
+#| fig-cap: "Courbe de renvoi humain : part d'items renvoyés à un correcteur (abscisse) contre erreur résiduelle sur les items auto-validés (ordonnée). Un item est renvoyé si sa confiance est sous le seuil (ou absente)."
+if not REFERRAL.empty:
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(7.5, 5))
+    for k, run in enumerate(RUNS):
+        s = REFERRAL[REFERRAL["run"] == run].sort_values("seuil")
+        if s.empty:
+            continue
+        ax.plot(s["taux_renvoye"] * 100, s["erreur_residuelle"] * 100,
+                marker=".", ms=4, color=A.couleur_run(k), label=A.libelle_run(run))
+    ax.set_xlabel("Part d'items renvoyés à un correcteur (%)")
+    ax.set_ylabel("Erreur résiduelle sur les items auto-validés (%)")
+    ax.set_title("Courbe de renvoi humain (seuil sur la confiance du correcteur)")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    run0 = RUNS[0]
+    s = REFERRAL[REFERRAL["run"] == run0].set_index("seuil")
+    lignes = []
+    for t in (0.5, 0.6, 0.7, 0.8, 0.9):
+        if t in s.index:
+            ligne = s.loc[t]
+            lignes.append(
+                [A.pct(t), A.pct(ligne["taux_renvoye"]),
+                 A.pct(ligne["erreur_residuelle"]), f"{int(ligne['n_auto']):,}"]
+            )
+    if lignes:
+        display(HTML(A.table_html(
+            ["Seuil de confiance τ", "Items renvoyés", "Erreur résiduelle (auto-validés)",
+             "Items auto-validés"],
+            lignes,
+            "Lecture : au seuil τ, la part d'items à relire contre la qualité restante "
+            "sur ce que le correcteur automatique garde.",
+        )))
+```
+
+::: {.callout-warning}
+**La confiance doit être calibrée pour que la courbe serve à quelque
+chose.** Si le correcteur renvoie une confiance quasi constante (tous
+les items à 0,95, par exemple), rien n'est discriminé : le seuil ne
+sélectionne pas, et l'ECE se réduit au taux d'erreur. Regardez d'abord
+l'ECE dans la synthèse : au-delà d'environ 0,10, la courbe doit être
+lue avec prudence (et la confiance recalibrée avant tout déploiement).
+:::
+
+## Fidélité du texte corrigé
+
+Le mode `correction` renvoie aussi la **dictée reconstruite** par le
+correcteur automatique (`texte_corrige`) — la transcription d'origine
+n'est jamais modifiée, c'est une sortie du codage. Le **CER/WER
+corrigé** de la synthèse mesure la fidélité de cette reconstitution au
+texte attendu de la grille : « strict » est sensible à la casse, aux
+accents et à la ponctuation ; « normalisé » ne l'est pas (minuscules,
+sans accents ni ponctuation). C'est la garantie que le correcteur ne
+« corrige » pas au-delà des fautes réelles de l'élève.
+
+## Limites
+
+- **Périmètre** : les runs de la page partagent le même échantillon de
+  copies (l'intersection des copies de tous les runs) pour être
+  comparables ; un run plus large est publié à part, en ligne `@corpus`.
+- **Kappa par item** : indéfini (barre grise) quand l'item ne présente
+  aucun désaccord chez l'expert.
+- **Confiance du correcteur** : auto-déclarée, pas calibrée d'office —
+  l'ECE le dit en valeur absolue ; la courbe de renvoi n'est fiable que
+  si la confiance discrimine.
+- **Corrélation intra-copie** : les items d'une copie sont corrélés (un
+  élève faible se trompe partout) — d'où le design effect de Kish sur
+  les proportions et le bootstrap par grappes sur le kappa (règles sur
+  la page [Évaluation & métriques](evaluation.html#codage)).
+- **Exclusions** : items illisibles chez l'expert (« i ») et items non
+  codés par le modèle, écartés de toutes les métriques (effectifs dans
+  la synthèse).
+
+```{python}
+#| echo: false
+notes = A.bloc_notes()
+if notes:
+    display(HTML(notes))
+```

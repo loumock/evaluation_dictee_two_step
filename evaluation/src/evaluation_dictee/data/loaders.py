@@ -15,6 +15,8 @@ Aucune donnée n'est versionnée dans le dépôt (écritures d'élèves mineurs)
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import os
 from pathlib import Path
@@ -156,6 +158,86 @@ def tei_to_text(tei: str, drop_tags: set = DROP_TAGS) -> str:
             el.tail = "\n" + (el.tail or "")
     text = "".join(root.itertext())
     return "\n".join(line.strip() for line in text.splitlines() if line.strip())
+
+
+# ----------------------------------------------------------------------
+# Codes experts (CSV de correction)
+# ----------------------------------------------------------------------
+
+
+def _normalise_copie(nom: str) -> str:
+    """Normalise un identifiant de copie : espaces, guillemets, extension.
+
+    Le CSV de correction porte souvent le nom d'image (``dictee_2015_0002.png``)
+    ; les scans s'apparient par **tige** (``dictee_2015_0002``).
+    """
+    nom = nom.strip().strip('"')
+    return Path(nom).stem
+
+
+def load_expert_codes(csv_path: str) -> dict[str, dict[str, str]]:
+    """Charge les codes de l'annotateur expert depuis le CSV de correction.
+
+    Séparateur ``;`` (convention DEPP). Deux structures sont reconnues
+    d'après l'en-tête (mêmes formats que le site public
+    InseeFrLab/evaluation_dictee) :
+
+    - **large** (2015) : colonne d'index, colonne de copie, puis une colonne
+      par item (l'en-tête porte les ``item_id`` de la grille) ;
+    - **longue** (2021) : une ligne par (copie, item), colonnes ``dictee`` /
+      ``num_item`` / ``corrige``.
+
+    Les codes sont conservés **bruts** (``"1"``/``"3"``/``"4"``/``"5"``/
+    ``"9"``/``"0"``/``"i"``) : la simplification et la conversion de
+    convention se font dans :mod:`evaluation_dictee.coding_metrics`.
+
+    Args:
+        csv_path: chemin du CSV de correction (``s3://…`` ou local).
+
+    Returns:
+        Dictionnaire ``copy_id -> {item_id: code}`` (copy_id normalisée sans
+        extension, codes nettoyés des espaces).
+
+    Raises:
+        ValueError: si l'en-tête ne correspond à aucun format connu.
+    """
+    raw = _read_bytes(csv_path).decode("utf-8")
+    reader = csv.reader(io.StringIO(raw), delimiter=";")
+    rows = list(reader)
+    if not rows:
+        return {}
+    header = [col.strip().strip('"') for col in rows[0]]
+    labels: dict[str, dict[str, str]] = {}
+    if "num_item" in header:
+        i_copie = header.index("dictee") if "dictee" in header else 0
+        i_item = header.index("num_item")
+        i_code = header.index("corrige") if "corrige" in header else len(header) - 1
+        par_copie: dict[str, dict[str, str]] = {}
+        for row in rows[1:]:
+            if not row or len(row) <= max(i_copie, i_item, i_code):
+                continue
+            copie = _normalise_copie(row[i_copie])
+            if not copie:
+                continue
+            par_copie.setdefault(copie, {})[row[i_item].strip()] = row[i_code].strip()
+        for copie, codes in par_copie.items():
+            labels[copie] = {item: codes[item] for item in sorted(codes)}
+        return labels
+
+    item_ids = [col.strip().strip('"') for col in header[2:]]
+    if not item_ids:
+        raise ValueError(
+            f"CSV de correction non reconnu (pas de colonne d'item ni de "
+            f"« num_item ») : {csv_path}\nEn-tête : {header}"
+        )
+    for row in rows[1:]:
+        if not row or len(row) < 2 + len(item_ids):
+            continue
+        copie = _normalise_copie(row[1])
+        if not copie:
+            continue
+        labels[copie] = {item: row[i + 2].strip() for i, item in enumerate(item_ids)}
+    return labels
 
 
 # ----------------------------------------------------------------------

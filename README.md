@@ -36,9 +36,11 @@ evaluation_dictee_two_step/
     ├── README.md        # doc détaillée : installer, configurer, exécuter
     ├── pyproject.toml   # projet uv ; extras : htr, finetune, notebooks, website, tracing
     ├── .env.example     # gabarit des variables d'environnement
-    ├── configs/         # une expérience = un YAML (3 exemples) +
+    ├── configs/         # une expérience = un YAML (exemples commentés, dont
+    │                    #   correction_dictee2015[.yaml, _three_stage.yaml]) +
     │                    #   comparaison_dictee2015/ (matrice segmenteurs × transcribeurs)
     ├── scripts/         # opencode_chrono.py + scripts de la comparaison dictee-2015
+    │                    #   (comparaison_metrics.py, coding_metrics.py)
     └── src/evaluation_dictee/   # code source
 ```
 
@@ -53,9 +55,9 @@ uv run evaluation-dictee --config configs/three_stage_scoledit.yaml --limit 5
 ```
 
 `--list-models` et `--dry-run` tournent **sans** les extras GPU. Les approches
-`end2end` / `two_stage` et le codage `llm` / `hybrid` exigent llm.lab
-(`LLM_BASE_URL` + `LLM_API_KEY`) ; `three_stage` + `alignment` tourne en local
-(GPU).
+`end2end` / `two_stage` et le codage `llm` / `hybrid` / `correction` exigent
+llm.lab (`LLM_BASE_URL` + `LLM_API_KEY`) ; `three_stage` + `alignment` tourne
+en local (GPU).
 
 **Documentation complète** (installation, secrets, options, sorties, design
 méthodologique) : [`evaluation/README.md`](evaluation/README.md).
@@ -78,9 +80,11 @@ Doc détaillée :
 
 ## Site des résultats
 
-Le site Quarto [`website/`](website/) publie les **résultats** de la
-comparaison segmenteurs × transcribeurs sur la dictée 2015 (3 segmentations
-× 3 transcribeurs, 40 copies, référence par vote de 3 VLM) : méthodologie,
+Le site Quarto [`website/`](website/) publie les **résultats** : comparaison
+segmenteurs × transcribeurs sur la dictée 2015 (3 segmentations
+× 3 transcribeurs, 40 copies, référence par vote de 3 VLM) **et le codage
+contre les codes experts** (mode `correction` : accord, kappa, rappel,
+sur-correction, courbe de renvoi humain, texte corrigé) : méthodologie,
 métriques, tableaux et figures, discussion, rapport LaTeX complet.
 
 Les pages **rechargent les agrégats** de `website/data/` au rendu (métriques
@@ -91,6 +95,8 @@ jour les chiffres, on réexporte les agrégats et on repousse :
 cd evaluation
 uv sync --extra website                      # ipykernel + matplotlib (rendu)
 uv run python scripts/comparaison_metrics.py --base <dossier de travail> --out ../website/data
+uv run python scripts/coding_metrics.py --base <dossier de travail> \
+    --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv --out ../website/data
 uv run quarto render ../website              # vérification locale
 # → push de main : le workflow .github/workflows/site.yml publie sur GitHub Pages
 ```

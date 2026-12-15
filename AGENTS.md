@@ -45,13 +45,16 @@ evaluation_dictee_two_step/
 ├── website/             ← site Quarto des RÉSULTATS (GitHub Pages) : les pages
 │                          relisent au rendu les agrégats versionnés de
 │                          website/data/ (métriques seules, aucune donnée
-│                          d'élève) ; _analyse.py = chargement + mise en forme ;
+│                          d'élève) ; pages : Accueil / Méthode / Métriques /
+│                          Résultats (transcription) / Codage (codes vs experts) ;
+│                          _analyse.py = chargement + mise en forme ;
 │                          doc : website/data/README.md
 └── evaluation/          ← LA PARTIE PRINCIPALE (toutes les commandes s'y exécutent)
     ├── README.md        ← doc détaillée + section « Comment exécuter le code »
     ├── pyproject.toml   ← projet uv ; extras : htr, notebooks, website, tracing ; groupe dev (ruff, pytest)
     ├── .env.example     ← gabarit des variables d'environnement (secrets)
-    ├── configs/         ← une expérience = un YAML (3 exemples commentés) +
+    ├── configs/         ← une expérience = un YAML (exemples commentés, dont
+    │                      correction_dictee2015[.yaml, _three_stage.yaml]) +
     │                      comparaison_dictee2015/ (matrice 3 segmentations ×
     │                      3 transcribeurs, 40 copies vote_400) ;
     │                      doc : configs/comparaison_dictee2015/README.md
@@ -59,22 +62,29 @@ evaluation_dictee_two_step/
     │   ├── opencode_chrono.py      ← garde-fous/chrono des commandes longues (stdlib seule)
     │   ├── comparaison_run.py      ← wrapper runs dictée 2015 : batch HTR 64 +
     │   │                             processeur emprunté à trocr-small-fr (en mémoire)
-    │   └── comparaison_metrics.py  ← agrégats dictée 2015 (CER/WER strict &
-    │                                 tolérant, SDI, temps, IC bootstrap) ;
-    │                                 --base <dossier runs/+ref/> [--out website/data]
+    │   ├── comparaison_metrics.py  ← agrégats dictée 2015 (CER/WER strict &
+    │   │                             tolérant, SDI, temps, IC bootstrap) ;
+    │   │                             --base <dossier runs/+ref/> [--out website/data]
+    │   └── coding_metrics.py       ← agrégats de CODAGE (codes modèle vs codes
+    │                                 experts : accord, kappa, rappel, sur-correction,
+    │                                 ECE, courbe de renvoi, CER/WER du texte corrigé) ;
+    │                                 --base <dossier runs> --experts <CSV> [--out website/data]
     └── src/evaluation_dictee/
         ├── cli.py             ← point d'entrée `evaluation-dictee` (argparse + interactif)
         ├── config.py          ← RunConfig + résolveur (CLI > YAML > défauts) + approche déduite
         ├── registry.py        ← REGISTRE DES MODÈLES + presets de segmentation Kraken
         ├── envfix.py          ← correctifs d'env AVANT tout import torch/kraken
         ├── metrics.py         ← CER/WER strict & tolérant, décomposition SDI
+        ├── coding_metrics.py  ← métriques de codage (kappa, Wilson+design effect,
+        │                         bootstrap par grappes, ECE, courbe de renvoi)
         ├── trace.py           ← Langfuse (no-op silencieux si non configuré)
         ├── data/loaders.py    ← DataAccess : S3 (s3fs) ou local, appariement, TEI→texte
         ├── models/
         │   ├── segment.py     ← KrakenSegmenter (blla recommandé / legacy)
         │   ├── htr.py         ← TrOCRTranscriber (chargement mis en cache)
         │   ├── vision.py      ← ServedVisionModel (API OpenAI-compatible, stdlib)
-        │   └── coding.py      ← codage alignment / llm / hybrid
+        │   └── coding.py      ← codage alignment / llm / hybrid / correction
+        │                         + normalize_grid (grille officielle DEPP → interne)
         ├── pipeline/runner.py ← PipelineRunner : compose les stages, écrit les sorties
         ├── finetune/          ← fine-tuning TrOCR/Kraken (paires par alignement,
         │                         split par élève, entraînement, fidélité, archivage) ;
@@ -110,6 +120,10 @@ uv run python -m evaluation_dictee.annotate --dataset scoledit-cm2 --port 8080
 uv run python scripts/comparaison_run.py --config configs/comparaison_dictee2015/<cfg>.yaml
 uv run python scripts/comparaison_metrics.py --base <dossier de travail>            # → base/results/
 uv run python scripts/comparaison_metrics.py --base <dossier de travail> --out ../website/data
+# Codage contre les codes experts (après les runs de mode correction/alignment/…) :
+uv run python scripts/coding_metrics.py --base <dossier de travail> \
+    --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv           # → base/results/
+uv run python scripts/coding_metrics.py --base <…> --experts <…> --out ../website/data
 # Site des résultats (Quarto ; rend les pages qui rechargent website/data/) :
 uv run quarto render ../website
 ```
@@ -119,11 +133,12 @@ uv run quarto render ../website
   `evaluation/`, ou GitHub Actions sur push de `main`) : les pages « Résultats »
   **rechargent les agrégats** de `website/data/` au rendu — pour mettre à jour
   le site, on réexporte les agrégats
-  (`comparaison_metrics.py --out ../website/data`) et on repousse ; on ne rend
+  (`comparaison_metrics.py --out ../website/data`, et/ou
+  `coding_metrics.py --experts … --out ../website/data`) et on repousse ; on ne rend
   **jamais** de figure ou de cellule en dur. Seul `--extra website` (ipykernel,
   matplotlib) est requis pour le rendu. Le CI (`site.yml`) publie sur GitHub
   Pages par artefact.
-- `end2end`/`two_stage` et codage `llm`/`hybrid` exigent llm.lab
+- `end2end`/`two_stage` et codage `llm`/`hybrid`/`correction` exigent llm.lab
   (`LLM_BASE_URL` + `LLM_API_KEY`) ; `three_stage` + `alignment` tourne en local (GPU).
 - Sorties dans `run.out_dir` (défaut `~/htr_kraken_outputs`) :
   `<run>_predictions.jsonl` (1 ligne/copie), `<run>_metrics.json` (agrégats),
@@ -155,6 +170,12 @@ evaluation-dictee (cli.py)
 - **Codage** : `alignment` = déterministe — repli des spans attendues de la grille
   sur la transcription via les opcodes de `SequenceMatcher` (`coding._hyp_span`) ;
   Scoledit n'a pas de grille → métriques de page (CER/WER) via `metrics.evaluate_page`.
+  `correction` = un LLM servi joue le correcteur expert (code + correction +
+  confiance par item, convention experts) et produit un **texte corrigé**
+  (sortie du codage ; la transcription d'origine est conservée dans le record).
+  La grille officielle (schéma DEPP `attendu`/`ex_*`) est normalisée vers le
+  format interne (`mot`/`fautes`) par `coding.normalize_grid` — tous les coders
+  reçoivent la grille normalisée.
 - **Métriques** : `norm_strict` (NFC, apostrophes typographiques, espaces) et
   `norm_tolerant` (+ minuscules, sans accents/ponctuation).
 
@@ -284,12 +305,29 @@ fine-tuning (segmentation + HTR).
 - Les fichiers « `.png` » sont en réalité des **TIFF bi-level 1 bit** (G4,
   1594×2044) : les accents sont durs à lire (cause connue de désaccords).
 - **Grille de la dictée** : `configs/grille_dictee_2015.json` (fournie par la DEPP,
-  à placer) — structure `{"items": [{"id", "mot", "fautes": [{"forme", "code"}]}]}`.
-  **Absente → les pages sont marquées `uncoded` (ce n'est pas une erreur)** : on ne
-  calcule jamais de métriques contre une référence vide.
-- **Codes** : complet `0/1/3/4/5/9` = correct / omission / orthographe / grammaire /
-  syntaxe / autre ; `simplifiee` = `0/1/9` (3/4/5/9 → 9). `code_complet` conserve
-  le code non aplati dans la sortie.
+  **versionnée** — 83 items, `reference_text`) au schéma officiel
+  `{"id", "attendu", "type", "ex_lexicale", "ex_grammaticale", "ex_les_deux"}`.
+  Le format interne de codage est `{"id", "mot", "fautes": [{"forme", "code"}]}` :
+  la conversion se fait dans `coding.normalize_grid` (`attendu` → `mot`,
+  `ex_lexicale` → code 3, `ex_grammaticale` → code 4, `ex_les_deux` → code 5),
+  appliquée dans `runner._grid()` pour **tous** les coders.
+  **Grille absente → les pages sont marquées `uncoded` (ce n'est pas une erreur)** :
+  on ne calcule jamais de métriques contre une référence vide.
+- **Codes — deux conventions coexistent** :
+  - **locale** (mode `alignment`) : `0` = correct, `1` = omission,
+    `3/4/5/9` = orthographe / grammaire / les deux / autre ; `simplifiee` =
+    `0/1/9` (3/4/5/9 → 9) ; `code_complet` conserve le code non aplati ;
+  - **experts** (mode `correction`, CSV de correction, site public) :
+    `1` = correct, `0` = absent, `9` = erreur (complète : `1/3/4/5/9/0`),
+    `i` = illisible (**exclu des métriques** : pas de jugement comparable).
+  Pont entre les deux : `coding_metrics.local_code_to_expert` /
+  `simplify_expert_code`. Lecture binaire des métriques : erreur ⟺ code ≠ « 1 »
+  (l'absent compte comme erreur).
+- **Codes experts (CSV de correction)** : `resultat_dictee_2015.csv`
+  (S3, jamais versionné), séparateur `;`, lu par
+  `data.load_expert_codes` (format **large** 2015 : index;image;item1;… ou
+  **long** 2021 : `dictee;num_item;corrige`) ; la copie est identifiée par la
+  **tige** du nom d'image (extension retirée), comme les scans.
 
 ## 10. Pièges connus
 
@@ -313,7 +351,7 @@ fine-tuning (segmentation + HTR).
 ## 11. Comment vérifier un changement
 
 1. Rapide (sans GPU/S3) :
-   `uv run evaluation-dictee --list-models` puis `--dry-run` sur les 3 YAML de `configs/`.
+   `uv run evaluation-dictee --list-models` puis `--dry-run` sur les YAML de `configs/`.
    L'annotation : `uv run python -m evaluation_dictee.annotate --help` (vérifie
    l'import du package sans dépendance GPU).
 2. De bout en bout sans GPU/S3 : corpus local synthétique (scans PNG + annotations
@@ -322,6 +360,13 @@ fine-tuning (segmentation + HTR).
    `evaluation_dictee.pipeline.runner`** (elles y sont importées au niveau module)
    → `PipelineRunner(cfg).run()` ; vérifier `predictions.jsonl`, `metrics.json`,
    `config.yaml`, et le cas `uncoded` (dataset dictee-2015 sans grille).
+   Mode `correction` : idem avec un **monkeypatch de
+   `ServedVisionModel._chat`** (les deux appels servent le fake : transcription
+   multimodale puis correction texte ; le constructeur exige `LLM_BASE_URL`/
+   `LLM_API_KEY` — les mettre en env de test) + CSV experts local
+   (`data.load_expert_codes`) ; vérifier le JSONL (`coding.kind = "items"`,
+   `convention = "expert"`, `texte_corrige`) puis le script d'export
+   (`scripts/coding_metrics.py`) et les 5 fichiers de sortie.
    L'annotation : lancer le serveur sur un corpus local (3+ PNG + JSON), vérifier
    l'API (`/api/pages`, POST annotation, exports).
 3. Le run réel (kraken + TrOCR + S3) n'est exécutable que sur une machine GPU du

@@ -20,7 +20,9 @@ import yaml
 from . import registry
 
 APPROACHES: tuple[str, ...] = ("end2end", "two_stage", "three_stage")
-CODING_MODES: tuple[str, ...] = ("alignment", "llm", "hybrid")
+CODING_MODES: tuple[str, ...] = ("alignment", "llm", "hybrid", "correction")
+#: Modes de codage qui s'appuient sur un LLM servi (exigent ``coding_model``).
+CODING_MODES_LLM: tuple[str, ...] = ("llm", "hybrid", "correction")
 GRID_SCHEMES: tuple[str, ...] = ("simplifiee", "complete")
 DATASETS: tuple[str, ...] = ("scoledit-cm2", "dictee-2015")
 
@@ -44,7 +46,7 @@ class RunConfig:
 
     # Étape 3 — codage.
     coding_mode: str = "alignment"
-    coding_model: str | None = None  # si coding_mode = llm / hybrid
+    coding_model: str | None = None  # si coding_mode = llm / hybrid / correction
     grid_scheme: str = "simplifiee"
 
     # Données / exécution.
@@ -207,8 +209,20 @@ def _validate(cfg: RunConfig) -> None:
             raise ValueError("three_stage nécessite --segmenter")
         if not cfg.transcriber:
             raise ValueError("three_stage nécessite --transcriber")
-    if cfg.coding_mode in ("llm", "hybrid") and not cfg.coding_model:
+    if cfg.coding_mode in CODING_MODES_LLM and not cfg.coding_model:
         raise ValueError(f"coding_mode={cfg.coding_mode!r} nécessite --coding-model")
+    # correction opère sur la transcription : impossible en end2end (pas de
+    # transcription intermédiaire), et il faut une grille (dictée 2015).
+    if cfg.coding_mode == "correction" and cfg.approach == "end2end":
+        raise ValueError(
+            "coding_mode='correction' opère sur la transcription : "
+            "choisissez two_stage ou three_stage (pas end2end)."
+        )
+    if cfg.coding_mode == "correction" and cfg.dataset != "dictee-2015":
+        raise ValueError(
+            "coding_mode='correction' nécessite la grille de la dictée : "
+            "choisissez --dataset dictee-2015."
+        )
 
 
 def resolve(yaml_data: dict | None = None, cli: dict | None = None) -> RunConfig:
@@ -307,7 +321,11 @@ def save_config(cfg: RunConfig, path: str | Path) -> Path:
 
 
 def default_run_name(cfg: RunConfig) -> str:
-    """Nom du run dérivé des modèles (le nom du fichier porte toujours le modèle)."""
+    """Nom du run dérivé des modèles (le nom du fichier porte toujours le modèle).
+
+    Le modèle de codage est ajouté quand le mode s'y appuie (llm/hybrid/
+    correction) : deux configs ne s'écrasent jamais sur le même checkpoint.
+    """
     parts = [cfg.approach]
     if cfg.segmenter:
         parts.append(cfg.segmenter)
@@ -315,4 +333,6 @@ def default_run_name(cfg: RunConfig) -> str:
         parts.append(cfg.transcriber)
     if cfg.vision_model:
         parts.append(cfg.vision_model)
+    if cfg.coding_mode in CODING_MODES_LLM and cfg.coding_model:
+        parts.append(f"code_{cfg.coding_model}")
     return "_".join(p for p in parts if p)

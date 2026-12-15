@@ -4,13 +4,23 @@ Les imports lourds (torch, transformers, kraken) sont différés dans chaque
 module : l'import de ce package reste léger.
 """
 
-from .coding import AlignmentCoder, HybridCoder, LLMCoder, align_items, make_coder
+from .coding import (
+    AlignmentCoder,
+    CorrectionCoder,
+    HybridCoder,
+    LLMCoder,
+    align_items,
+    correct_with_llm,
+    make_coder,
+    normalize_grid,
+)
 from .htr import TrOCRTranscriber
 from .segment import KrakenSegmenter, Line
 from .vision import ServedModelError, ServedVisionModel
 
 __all__ = [
     "AlignmentCoder",
+    "CorrectionCoder",
     "HybridCoder",
     "LLMCoder",
     "KrakenSegmenter",
@@ -19,5 +29,7 @@ __all__ = [
     "ServedVisionModel",
     "TrOCRTranscriber",
     "align_items",
+    "correct_with_llm",
     "make_coder",
+    "normalize_grid",
 ]

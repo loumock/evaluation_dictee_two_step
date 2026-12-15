@@ -12,6 +12,32 @@ runs) restent sur le SSP Cloud et ne quittent jamais cet environnement.
 | `metrics.json` | Idem + intervalles de confiance 95 % (bootstrap 1 000 itérations, graine 42, au niveau des copies) |
 | `per_copy.csv` | Une ligne par (run, copie) : métriques de transcription, nombre de lignes, temps |
 
+## Codage (page « Codage »)
+
+Exports du script `evaluation/scripts/coding_metrics.py` (codes modèle vs
+codes experts de la dictée 2015, grille 83 items) — même principe : agrégats
+seulement, aucune donnée d'élève.
+
+| Fichier | Contenu |
+|---|---|
+| `coding_metrics.json` | Agrégats par run avec IC 95 % (Wilson + design effect de Kish par indicatrice ; bootstrap par grappes pour le kappa) + confusion, VP/FN/FP/VN, ECE, CER/WER du texte corrigé |
+| `coding_metrics.csv` | Idem, format table (une ligne par run) |
+| `per_item.csv` | Une ligne par (run, item) : prévalences expert/modèle, accord + IC, kappa + IC, sur-correction/sur-détection, biais net, confiance moyenne |
+| `per_copy_coding.csv` | Une ligne par (run, copie) : nb d'erreurs expert/modèle, accord, CER/WER du texte corrigé |
+| `referral_curve.csv` | Courbe de renvoi humain par run (seuil → taux de renvoi, erreur résiduelle) |
+
+Provenance : runs de mode `correction` (config
+`evaluation/configs/correction_dictee2015.yaml`), codes experts
+`resultat_dictee_2015.csv` (S3, jamais versionné), grille
+`evaluation/configs/grille_dictee_2015.json`.
+
+```bash
+# après les runs (SSP Cloud, LLM_BASE_URL + LLM_API_KEY) :
+uv run python scripts/coding_metrics.py --base <dossier de travail> \
+    --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv \
+    --out ../website/data
+```
+
 ## Provenance
 
 - **Corpus** : dictée 2015 (CM2), sous-échantillon déterministe de

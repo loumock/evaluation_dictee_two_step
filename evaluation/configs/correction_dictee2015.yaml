@@ -1,0 +1,40 @@
+# Expérience : dictée 2015 — correction + codage par LLM (two_stage).
+#
+# Le VLM transcrit la copie (fautes conservées), puis le LLM de correction
+# joue le correcteur expert : pour chaque item il renvoie le code
+# (convention experts : 1 = correct, 9 = erreur, 0 = absent), la correction
+# (forme attendue) et une confiance. Le texte corrigé est une sortie du codage
+# (la transcription d'origine est conservée dans le record).
+#
+# L'accord contre les codes experts (resultat_dictee_2015.csv) se calcule
+# APRÈS les runs, sans toucher aux copies :
+#   uv run python scripts/coding_metrics.py \
+#       --base <dossier runs> \
+#       --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv \
+#       --out ../website/data
+#
+# Lancement (SSP Cloud, llm.lab : LLM_BASE_URL + LLM_API_KEY) :
+#   evaluation-dictee --config configs/correction_dictee2015.yaml --limit 10
+approach: two_stage
+dataset: dictee-2015
+
+vision:                      # transcription pleine page
+  model: qwen3-vl
+
+coding:
+  mode: correction           # LLM correcteur expert (code + correction + confiance)
+  model: qwen3-8-27b         # LLM texte servi par llm.lab (nom à confirmer)
+
+grid:
+  scheme: simplifiee         # codes 1 (correct) / 9 (erreur) / 0 (absent)
+
+data:
+  limit: 10
+  seed: 0
+  annotations: s3://projet-production-ecrits-depp/resultat_dictee_2015.csv
+
+run:
+  device: auto
+  concurrency: 4             # appels servis en parallèle
+  out_dir: ~/htr_kraken_outputs
+  run_name: dictee2015_two_stage_correc_qwen3-8-27b

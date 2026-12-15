@@ -1,7 +1,7 @@
 """Étape 3 — codage des items.
 
 La dictée est **la même pour tous les élèves** : le texte attendu est connu,
-ce qui évite un « détecteur de fautes » généraliste. Trois modes :
+ce qui évite un « détecteur de fautes » généraliste. Quatre modes :
 
 - ``alignment`` : alignement de la transcription sur le texte attendu +
   règles de comparaison à la grille. Déterministe, reproductible, rapide ;
@@ -9,15 +9,23 @@ ce qui évite un « détecteur de fautes » généraliste. Trois modes :
 - ``llm`` : un LLM servi reçoit la transcription et la grille, renvoie les
   codes. Plus souple sur les cas ambigus, moins reproductible.
 - ``hybrid`` : règles pour les cas non ambigus, LLM pour le reste.
+- ``correction`` : un LLM servi joue le **correcteur expert** — pour chaque
+  item il renvoie le code (convention experts), la correction (forme attendue)
+  et une confiance. Le texte corrigé est une **sortie nouvelle** de l'étape de
+  codage : la transcription d'origine est conservée dans le record
+  (invariant « la transcription n'est jamais corrigée »).
 
 Pour Scoledit (référence = transcription humaine, sans grille), le mode
 ``alignment`` produit les métriques de page (CER/WER) : c'est l'évaluation de
 la transcription, pas du codage par item.
 
-> Vocabulaire des codes (à confirmer sur la grille officielle
-> ``configs/grille_dictee_2015.json``) : ``0`` = correct, ``1`` = omission,
-> ``3`` = orthographe, ``4`` = grammaire, ``5`` = syntaxe, ``9`` = autre
-> erreur. Le schéma ``simplifiee`` réduit à ``{0, 1, 9}``.
+> **Deux conventions de codes coexistent** :
+> - locale (``alignment``) : ``0`` = correct, ``1`` = omission,
+>   ``3/4/5/9`` = erreurs ; le schéma ``simplifiee`` réduit à ``{0, 1, 9}`` ;
+> - experts (``correction``, CSV de correction, site public) : ``1`` = correct,
+>   ``0`` = absent, ``9`` = erreur (complète : ``1/3/4/5/9/0``).
+> Le pont entre les deux est dans :mod:`evaluation_dictee.coding_metrics`
+> (``local_code_to_expert`` / ``simplify_expert_code``).
 """
 
 from __future__ import annotations
@@ -30,12 +38,64 @@ from .. import metrics
 # Correspondance des codes complets vers le schéma simplifié (1/9/0).
 _SIMPLIFIEE = {0: 0, 1: 1, 3: 9, 4: 9, 5: 9, 9: 9}
 
+#: Codes de la grille **complète** (convention locale du mode alignment).
+CODE_CORRECT = 0
+CODE_OMISSION = 1
+CODE_ERREUR_LEXICALE = 3
+CODE_ERREUR_GRAMMATICALE = 4
+CODE_ERREUR_LES_DEUX = 5
+CODE_ERREUR_AUTRE = 9
+
 
 def simplify_code(code, scheme: str):
     """Aplati un code du schéma complet vers le schéma demandé."""
     if scheme == "simplifiee" and code in _SIMPLIFIEE:
         return _SIMPLIFIEE[code]
     return code
+
+
+# ----------------------------------------------------------------------
+# Grille : normalisation du format officiel (DEPP)
+# ----------------------------------------------------------------------
+
+
+def normalize_grid(raw: dict) -> dict:
+    """Normalise la grille officielle (DEPP) vers le format interne de codage.
+
+    La grille officielle (``configs/grille_dictee_2015.json``, versionnée dans
+    le dépôt) porte ``attendu`` et les fautes connues par type
+    (``ex_lexicale`` / ``ex_grammaticale`` / ``ex_les_deux``) ; le format
+    interne utilisé par :func:`align_items` porte ``mot`` et ``fautes``
+    (``[{"forme", "code"}]``). Une grille déjà au format interne est
+    reconstruite telle quelle (sauf ``reference_text`` absent).
+
+    Args:
+        raw: grille JSON brute (``reference_text`` + ``items``).
+
+    Returns:
+        Grille normalisée : ``{"reference_text", "items":
+        [{"id", "mot", "type", "fautes": [{"forme", "code"}]}]}``.
+    """
+    items: list[dict] = []
+    for it in raw.get("items", []):
+        mot = it.get("mot", it.get("attendu", ""))
+        fautes: list[dict] = [dict(f) for f in (it.get("fautes") or [])]
+        if not fautes:
+            for champ, code in (
+                ("ex_lexicale", CODE_ERREUR_LEXICALE),
+                ("ex_grammaticale", CODE_ERREUR_GRAMMATICALE),
+                ("ex_les_deux", CODE_ERREUR_LES_DEUX),
+            ):
+                fautes.extend({"forme": f, "code": code} for f in it.get(champ, []))
+        items.append(
+            {
+                "id": it.get("id"),
+                "mot": mot,
+                "type": it.get("type", "mot"),
+                "fautes": fautes,
+            }
+        )
+    return {"reference_text": raw.get("reference_text", ""), "items": items}
 
 
 # ----------------------------------------------------------------------
@@ -183,6 +243,140 @@ def code_with_llm(model, transcription: str, grid: dict) -> list[dict]:
 
 
 # ----------------------------------------------------------------------
+# Correction + codage par LLM (convention experts)
+# ----------------------------------------------------------------------
+
+#: Vocabulaire des codes demandés au LLM, par schéma (convention experts).
+_CODES_PROMPT = {
+    "simplifiee": [
+        ('"1"', "item correct"),
+        ('"9"', "erreur (orthographe, grammaire, syntaxe ou ponctuation)"),
+        ('"0"', "item absent (omission de l'élève)"),
+    ],
+    "complete": [
+        ('"1"', "item correct"),
+        ('"3"', "erreur lexicale"),
+        ('"4"', "erreur grammaticale"),
+        ('"5"', "erreur lexicale et grammaticale"),
+        ('"9"', "erreur de ponctuation ou autre"),
+        ('"0"', "item absent (omission de l'élève)"),
+    ],
+}
+
+
+def _grille_compacte(grid: dict) -> list[dict]:
+    """Forme compacte de la grille pour le prompt (une entrée par item)."""
+    out = []
+    for it in grid.get("items", []):
+        entry: dict = {"id": it.get("id"), "mot": it.get("mot", "")}
+        if it.get("type", "mot") != "mot":
+            entry["type"] = it["type"]
+        fautes = [f.get("forme") for f in it.get("fautes", []) if f.get("forme")]
+        if fautes:
+            entry["fautes_connues"] = fautes
+        out.append(entry)
+    return out
+
+
+def correct_with_llm(model, transcription: str, grid: dict) -> dict:
+    """Demande à un LLM servi de corriger la dictée et de coder les items.
+
+    Le LLM joue le correcteur expert : pour chaque item de la grille, il
+    identifie ce que l'élève a écrit (en gérant omissions et décalages de la
+    transcription), attribue un code **dans la convention experts**
+    (``1`` = correct, ``9`` = erreur, ``0`` = absent ; schéma complet
+    ``1/3/4/5/9/0``), donne la correction (forme attendue) et sa confiance.
+
+    Le texte corrigé est une sortie de l'étape de codage : la transcription
+    d'origine est conservée telle quelle dans le record.
+
+    Args:
+        model: instance avec un ``_chat(messages, ...)`` (ServedVisionModel
+            ou équivalent texte).
+        transcription: texte de la copie tel que transcrit (fautes incluses).
+        grid: grille normalisée (:func:`normalize_grid`), avec éventuellement
+            ``scheme`` (``simplifiee`` par défaut).
+
+    Returns:
+        ``{"kind": "items", "codes": [{"id", "code", "correction",
+        "confidence"}...], "texte_corrige": str, "scheme": str,
+        "convention": "expert"}`` — ``codes`` dans l'ordre de la grille ;
+        ``texte_corrige`` est la dictée reconstruite par le LLM.
+    """
+    scheme = grid.get("scheme", "simplifiee")
+    vocab = "\n".join(
+        f"- {c} : {desc}" for c, desc in _CODES_PROMPT.get(scheme, _CODES_PROMPT["simplifiee"])
+    )
+    prompt = (
+        "Tu es le correcteur expert d'une dictée d'élèves de primaire. Voici la "
+        "transcription d'une copie d'élève (les fautes de l'élève sont conservées "
+        "telles quelles) et la grille de la dictée.\n"
+        "Pour chaque item de la grille : identifie ce que l'élève a écrit pour cet "
+        "item (en gérant les omissions et les éventuels décalages de la "
+        "transcription), puis renvoie :\n"
+        '- "code" : le code d\'évaluation, parmi :\n' + vocab + "\n"
+        "- \"correction\" : la forme correcte de l'item (le mot tel qu'il doit être "
+        "écrit, d'après la grille) ;\n"
+        '- "confidence" : ta confiance dans ce code, un nombre entre 0 et 1.\n'
+        "Réponds UNIQUEMENT avec du JSON de la forme :\n"
+        '{"items": [{"id": "...", "code": "...", "correction": "...", '
+        '"confidence": 0.0}, ...], "texte_corrige": "la dictée entièrement '
+        "corrigée, dans l'ordre de la grille\"}\n\n"
+        f"Transcription de la copie :\n{transcription}\n\n"
+        f"Grille de la dictée :\n"
+        f"Texte attendu : {grid.get('reference_text', '')}\n"
+        f"Items : {json.dumps(_grille_compacte(grid), ensure_ascii=False)}"
+    )
+    raw = model._chat([{"role": "user", "content": prompt}], max_tokens=4096)
+    start, end = raw.find("{"), raw.rfind("}")
+    out: dict = {
+        "kind": "items",
+        "codes": [],
+        "texte_corrige": "",
+        "scheme": scheme,
+        "convention": "expert",
+    }
+    if start == -1 or end == -1 or end < start:
+        return out
+    try:
+        data = json.loads(raw[start : end + 1])
+    except json.JSONDecodeError:
+        return out
+
+    by_id: dict[str, dict] = {}
+    for entry in data.get("items", []):
+        if isinstance(entry, dict) and entry.get("id") is not None:
+            by_id[str(entry["id"])] = entry
+
+    codes: list[dict] = []
+    for it in grid.get("items", []):
+        entry = by_id.get(str(it.get("id")))
+        if entry is None:
+            continue
+        conf = entry.get("confidence")
+        try:
+            conf = min(1.0, max(0.0, float(conf)))
+        except (TypeError, ValueError):
+            conf = None
+        codes.append(
+            {
+                "id": it.get("id"),
+                "code": str(entry.get("code", "")).strip(),
+                "correction": str(entry.get("correction", "")),
+                "confidence": conf,
+            }
+        )
+    out["codes"] = codes
+
+    texte = str(data.get("texte_corrige") or "").strip()
+    if not texte:
+        # Reconstitution à partir des corrections par item, dans l'ordre de la grille.
+        texte = " ".join(c["correction"] for c in codes if c["correction"])
+    out["texte_corrige"] = texte
+    return out
+
+
+# ----------------------------------------------------------------------
 # Fabrique
 # ----------------------------------------------------------------------
 
@@ -228,6 +422,27 @@ class LLMCoder:
         return {"kind": "items", "codes": codes}
 
 
+class CorrectionCoder:
+    """Correction + codage par LLM servi (nécessite llm.lab).
+
+    Le LLM joue le correcteur expert : code, correction et confiance par
+    item (convention experts 1/9/0). Le texte corrigé est une sortie de
+    l'étape de codage — la transcription d'origine n'est jamais modifiée.
+    """
+
+    mode = "correction"
+
+    def __init__(self, model_name: str):
+        from .vision import ServedVisionModel
+
+        self.model = ServedVisionModel(model_name)
+
+    def code_page(self, transcription, reference=None, grid=None) -> dict:
+        if grid is None:
+            raise ValueError("Le codage par correction nécessite une grille de codage.")
+        return correct_with_llm(self.model, transcription or "", grid)
+
+
 class HybridCoder:
     """Règles d'abord, LLM pour les items hors grille (ambigus)."""
 
@@ -263,8 +478,9 @@ def make_coder(mode: str, model_name: str | None = None):
     """Fabrique le coder correspondant au mode.
 
     Args:
-        mode: ``alignment`` | ``llm`` | ``hybrid``.
-        model_name: nom du modèle servi (requis pour ``llm`` / ``hybrid``).
+        mode: ``alignment`` | ``llm`` | ``hybrid`` | ``correction``.
+        model_name: nom du modèle servi (requis pour ``llm`` / ``hybrid`` /
+            ``correction``).
 
     Returns:
         Une instance de coder (``code_page(transcription, reference, grid)``).
@@ -275,4 +491,6 @@ def make_coder(mode: str, model_name: str | None = None):
         return LLMCoder(model_name)
     if mode == "hybrid":
         return HybridCoder(model_name)
+    if mode == "correction":
+        return CorrectionCoder(model_name)
     raise ValueError(f"Mode de codage inconnu : {mode!r}")
