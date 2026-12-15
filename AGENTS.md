@@ -29,6 +29,13 @@
 
 ### Fait
 - [2026-12-15] Journal d'avancement obligatoire ajouté en tête de AGENTS.md.
+- [2026-12-15] Site Codage : les 4 graphiques par item (accord, kappa,
+  sur-correction/sur-détection, biais net) sont étiquetés par le **mot
+  attendu** de la grille (`attendu`) au lieu des identifiants `E…` —
+  commit.
+- [2026-12-15] Reprise par un agent IA : bannière « Agent IA » en tête du
+  `README.md` + `CLAUDE.md` (racine) pointant vers `AGENTS.md` (pour les
+  outils qui ne le lisent pas nativement) — commit.
 - [2026-12-15] Typage des fautes GECToR : `models/grammar.py` (GectorClassifier
   + `complete_grid`, extra `grammar` ONNX/CPU), registre `gector-bert-fr`
   (famille `classifier`), 6 tests — commit.
@@ -93,7 +100,10 @@ aucun service externe (seuls les poids de modèles sont téléchargés depuis HF
 
 ```
 evaluation_dictee_two_step/
-├── AGENTS.md            ← ce fichier
+├── AGENTS.md            ← ce fichier (guide de travail des agents IA)
+├── CLAUDE.md            ← pointeur vers AGENTS.md (outils qui ne le lisent
+│                          pas nativement, ex. Claude Code) + bannière « Agent
+│                          IA » en tête de README.md
 ├── README.md            ← structure + démarrage rapide
 ├── .gitignore           ← data/ et *.jsonl ignorés (sauf le paquet Python data/
 │                          et les agrégats du site website/data/)
@@ -475,6 +485,11 @@ fine-tuning (segmentation + HTR).
 
 ## 12. Maintenance de ce fichier
 
+- **C'est le premier fichier à lire** pour tout agent (IA ou humain) qui
+  reprend le projet : la bannière « Agent IA » du `README.md` et `CLAUDE.md`
+  (racine) pointent ici pour les outils qui ne chargent pas `AGENTS.md`
+  nativement (OpenCode et Codex le font). Si l'une des entrées disparaît, la
+  récréer.
 - Toute évolution du code → mise à jour de la section correspondante **dans le même
   commit** (règle d'or en tête de fichier).
 - **Transcrire les nouvelles règles au fur et à mesure** : dès qu'une convention

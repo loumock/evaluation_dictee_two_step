@@ -8,6 +8,13 @@ automatique** des items d'une dictée manuscrite d'élèves de primaire
 (évaluations CEDRE, CM2), en comparant plusieurs pipelines sur les mêmes
 métriques (accord brut, kappa de Cohen, CER/WER).
 
+> 🤖 **Agent IA — commencez par [`AGENTS.md`](AGENTS.md).** Toute reprise de
+> ce projet (agent IA ou humain) commence par ce guide : **règle d'or**
+> (mise à jour du guide dans le même commit que le code), **journal
+> d'avancement** (l'état du projet en continu — lire le « En cours » avant de
+> commencer), structure, environnement et commandes, invariants, pièges
+> connus. Le lire avant de coder, le mettre à jour avant de terminer.
+
 > ⚠️ **Données** — les copies sont des écritures d'élèves **mineurs**. Aucune
 > donnée n'est versionnée dans ce dépôt ni n'en sort : tout reste sur le SSP
 > Cloud (S3). La licence MIT ne couvre que le **code**, pas les données

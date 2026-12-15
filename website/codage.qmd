@@ -423,7 +423,9 @@ if CODAGE:
 Accord entre modèle et expert pour chacun des items, avec **intervalle
 de confiance à 95 %**. Les items sont **triés par accord croissant**
 : ceux du haut du graphique sont les plus problématiques — les mots où
-le codage automatique ne peut pas faire confiance.
+le codage automatique ne peut pas faire confiance. Les figures de cette
+section sont étiquetées par le **mot attendu** de la grille (83 items ;
+certains mots, y compris la ponctuation, se répètent).
 
 ```{python}
 #| echo: false
@@ -435,7 +437,7 @@ if not PER_ITEM.empty:
     run0 = RUNS[0]
     sel = PER_ITEM[PER_ITEM["run"] == run0].dropna(subset=["accord"]).sort_values("accord")
     if not sel.empty:
-        ids = [str(v) for v in sel["item_id"]]
+        mots = [str(v) for v in sel["attendu"]]
         y = np.arange(len(sel))[::-1]
         fig, ax = plt.subplots(figsize=(8, 11))
         ax.barh(y, sel["accord"] * 100, color="#1f77b4", alpha=0.6, height=0.7)
@@ -450,7 +452,7 @@ if not PER_ITEM.empty:
             ax.scatter(s["accord"] * 100, y, s=16, color=A.couleur_run(k), zorder=3,
                        label=A.libelle_run(run))
         ax.set_yticks(y)
-        ax.set_yticklabels(ids, fontsize=6)
+        ax.set_yticklabels(mots, fontsize=7)
         ax.set_xlabel("Accord (%)")
         ax.set_xlim(0, 105)
         ax.set_title(f"Accord par item — {A.libelle_run(run0)} ({len(sel)} items)")
@@ -482,7 +484,7 @@ if not PER_ITEM.empty:
     sel["_tri"] = sel["kappa"].fillna(10.0)
     sel = sel.sort_values("_tri")
     if not sel.empty:
-        ids = [str(v) for v in sel["item_id"]]
+        mots = [str(v) for v in sel["attendu"]]
         y = np.arange(len(sel))[::-1]
         definies = sel["kappa"].notna().to_numpy()
         fig, ax = plt.subplots(figsize=(8, 11))
@@ -494,7 +496,7 @@ if not PER_ITEM.empty:
         ax.text(1.01, 0.6, "0,6 — substantiel", fontsize=7, va="center", color="gray")
         ax.text(1.01, 0.8, "0,8 — presque parfait", fontsize=7, va="center", color="gray")
         ax.set_yticks(y)
-        ax.set_yticklabels(ids, fontsize=6)
+        ax.set_yticklabels(mots, fontsize=7)
         ax.set_xlabel("Kappa de Cohen")
         ax.set_xlim(-0.05, 1.15)
         n_nan = int((~definies).sum())
@@ -552,7 +554,7 @@ if not PER_ITEM.empty:
         ax.errorbar(v, y, xerr=(v - ic_lo * 100, ic_hi * 100 - v), fmt="none",
                     ecolor="#555555", capsize=1, lw=0.8)
         ax.set_yticks(y)
-        ax.set_yticklabels(s["item_id"].astype(str), fontsize=6)
+        ax.set_yticklabels(s["attendu"].astype(str), fontsize=7)
         ax.set_xlabel("Taux (%)")
         ax.set_xlim(0, 105)
         ax.set_title(f"{titre}\n({len(s)} items)")
@@ -588,7 +590,7 @@ if not PER_ITEM.empty:
     run0 = RUNS[0]
     sel = PER_ITEM[PER_ITEM["run"] == run0].dropna(subset=["biais_net"]).sort_values("biais_net")
     if not sel.empty:
-        ids = [str(v) for v in sel["item_id"]]
+        mots = [str(v) for v in sel["attendu"]]
         y = np.arange(len(sel))[::-1]
         v = sel["biais_net"].to_numpy() * 100
         couleurs = np.where(v >= 0, "#d62728", "#2ca02c")
@@ -601,7 +603,7 @@ if not PER_ITEM.empty:
         ax.errorbar(v, y, xerr=err, fmt="none", ecolor="#555555", capsize=1, lw=0.8)
         ax.axvline(0, color="black", lw=0.8)
         ax.set_yticks(y)
-        ax.set_yticklabels(ids, fontsize=6)
+        ax.set_yticklabels(mots, fontsize=7)
         ax.set_xlabel("Biais net (points de pourcentage)")
         ax.set_title(f"Biais net par item — {A.libelle_run(run0)}")
         fig.tight_layout()
