@@ -15,6 +15,29 @@
 
 ---
 
+## 📋 Journal d'avancement (obligatoire — à tenir à jour)
+
+> **Obligatoire** : l'agent tient à jour le journal ci-dessous **en continu**, au
+> fil du travail (et au moins à la fin de chaque séance). Il y consigne :
+> 1. **Fait** — ce qui a été terminé (date + résumé en une ligne).
+> 2. **En cours** — ce qui est en train d'être fait.
+> 3. **Discuté / À faire** — ce qui a été discuté et reste à faire.
+>
+> On déplace un point « En cours » vers « Fait » dès qu'il est terminé, et on
+> date chaque entrée. Le journal est la **trace** du travail : on ne l'efface
+> jamais sans raison ; les entrées anciennes peuvent être condensées/archivées.
+
+### Fait
+- *(aucune entrée pour l'instant)*
+
+### En cours
+- *(aucun)*
+
+### Discuté / À faire
+- *(aucun)*
+
+---
+
 ## 1. Ce que fait ce projet
 
 Évaluation automatique de dictées manuscrites (élèves de primaire, CM2) —
