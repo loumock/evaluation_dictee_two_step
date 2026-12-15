@@ -1,0 +1,282 @@
+<!-- Visionneuse de copies pour la page « Exemples de copies ».
+     Template versionné : le placeholder __INDEX_JSON__ est remplacé au rendu
+     par le contenu de data_copies/index.json (export local, jamais versionné).
+     Toutes les données d'élève sont chargées côté client via fetch() depuis
+     data_copies/ (synchronisé dans _site/ au rendu local). -->
+<div id="copies-app" style="--cp-gap: 1rem;">
+  <div class="card mb-3">
+    <div class="card-body py-2">
+      <label class="form-label fw-bold mb-1" for="copySel">Copie à afficher
+        <span class="text-muted fw-normal">(classement : nombre d'erreurs experts, plus facile → plus difficile)</span></label>
+      <select id="copySel" class="form-select"></select>
+      <div id="copyChips" class="mt-2"></div>
+    </div>
+  </div>
+
+  <div class="row g-3" id="copyContent" style="display:none;">
+    <div class="col-lg-5">
+      <div class="card">
+        <div class="card-header py-1 fw-bold">Copie (scan) <span class="text-muted fw-normal">+ segmentation (boîtes de lignes)</span></div>
+        <div class="card-body p-2">
+          <div id="imgWrap" class="position-relative">
+            <img id="copyImg" class="d-block w-100" alt="Scan de la copie">
+            <canvas id="boxCanvas" class="position-absolute top-0 start-0" style="width:100%;height:100%;cursor:crosshair;"></canvas>
+          </div>
+          <div id="segNote" class="text-muted small mt-2"></div>
+        </div>
+      </div>
+      <div class="card mt-3" id="cardHtr">
+        <div class="card-header py-1 fw-bold">Transcription HTR <span class="text-muted fw-normal">(Kraken + TrOCR, ligne à ligne — cliquer une ligne pour surligner sa boîte)</span></div>
+        <div class="card-body p-2">
+          <ol id="htrLines" class="mb-0 small" style="max-height:340px;overflow-y:auto;padding-left:1.4rem;"></ol>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-7">
+      <div class="card">
+        <div class="card-header py-1 fw-bold">Transcription VLM <span class="text-muted fw-normal">(lecture pleine page, fautes conservées)</span></div>
+        <div class="card-body p-2"><pre id="vlmText" class="mb-0 small" style="white-space:pre-wrap;"></pre></div>
+      </div>
+
+      <div class="card mt-3">
+        <div class="card-header py-1 fw-bold">Correction <span class="text-muted fw-normal">(grille DEPP : codes modèle × codes experts — les désaccords en rouge)</span></div>
+        <div class="card-body p-2">
+          <div id="corrSummary" class="mb-2 small"></div>
+          <div class="table-responsive" style="max-height:420px;overflow-y:auto;">
+            <table class="table table-sm table-bordered align-middle mb-0" style="font-size:.82rem;">
+              <thead class="sticky-top bg-light"><tr>
+                <th>#</th><th>Attendu</th><th>Code M</th><th>Code E</th><th>Correction</th><th>Conf.</th>
+              </tr></thead>
+              <tbody id="corrBody"></tbody>
+            </table>
+          </div>
+          <div class="text-muted small mt-2">
+            Codes (convention experts) :
+            <span class="badge text-bg-success">1</span> correct ·
+            <span class="badge text-bg-danger">9</span> erreur ·
+            <span class="badge text-bg-warning">0</span> absent ·
+            <span class="badge text-bg-secondary">i</span> illisible (exclu)
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt-3">
+        <div class="card-header py-1 fw-bold">Textes</div>
+        <div class="card-body p-2">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <div class="fw-bold small">Texte corrigé (LLM)</div>
+              <pre id="texteCorrige" class="small" style="white-space:pre-wrap;background:#f6f8fa;padding:.5rem;border-radius:.375rem;"></pre>
+            </div>
+            <div class="col-md-6">
+              <div class="fw-bold small">Texte attendu (grille)</div>
+              <pre id="texteAttendu" class="small" style="white-space:pre-wrap;background:#f6f8fa;padding:.5rem;border-radius:.375rem;"></pre>
+            </div>
+          </div>
+          <details class="mt-2">
+            <summary class="small">Référence vote_400 (vote de trois VLM)</summary>
+            <pre id="refVote400" class="small" style="white-space:pre-wrap;background:#f6f8fa;padding:.5rem;border-radius:.375rem;"></pre>
+          </details>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var INDEX = __INDEX_JSON__;
+  var CODE_COL = { "1": "success", "9": "danger", "0": "warning",
+                   "3": "primary", "4": "primary", "5": "primary", "i": "secondary" };
+  var CODE_LBL = { "1": "correct", "9": "erreur", "0": "absent", "i": "illisible",
+                   "3": "lexicale", "4": "grammaticale", "5": "les deux" };
+  var sel = document.getElementById("copySel");
+  var boxes = [];       // boîtes {x0,y0,x1,y1,idx} en pixels image
+  var img = document.getElementById("copyImg");
+  var canvas = document.getElementById("boxCanvas");
+  var ctx = canvas.getContext("2d");
+
+  function byId(id) {
+    for (var i = 0; i < INDEX.copies.length; i++)
+      if (INDEX.copies[i].id === id) return INDEX.copies[i];
+    return null;
+  }
+  function opt(v, label) {
+    var o = document.createElement("option");
+    o.value = v; o.textContent = label;
+    return o;
+  }
+
+  // --- Menu : copies repères + toutes les copies -------------------------
+  var g1 = document.createElement("optgroup");
+  g1.label = "Copies repères";
+  var refs = [
+    ["meilleure", "Meilleure (la plus facile)"],
+    ["q1", "Quartile 1"],
+    ["moyenne", "Médiane"],
+    ["q3", "Quartile 3"],
+    ["pire", "Pire (la plus difficile)"]
+  ];
+  var seen = {};
+  refs.forEach(function (r) {
+    var id = INDEX.repères[r[0]];
+    if (!id || seen[id]) return;
+    seen[id] = 1;
+    var c = byId(id);
+    g1.appendChild(opt(id, r[1] + " — " + c.n_err_expert + " err. expert"));
+  });
+  var g2 = document.createElement("optgroup");
+  g2.label = "Toutes les copies (" + INDEX.copies.length + ")";
+  INDEX.copies.forEach(function (c) {
+    g2.appendChild(opt(c.id, c.id + " — " + c.n_err_expert + " err. expert"));
+  });
+  sel.appendChild(g1); sel.appendChild(g2);
+  sel.value = INDEX.repères.moyenne;
+  sel.addEventListener("change", function () { charger(sel.value); });
+
+  function chip(cls, txt) {
+    return '<span class="badge ' + cls + ' me-1">' + txt + '</span>';
+  }
+
+  function charger(id) {
+    fetch("data_copies/copy_" + id + ".json")
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { rendre(d); })
+      .catch(function (e) {
+        document.getElementById("copyChips").innerHTML =
+          chip("text-bg-danger", "chargement impossible : " + e);
+      });
+  }
+
+  function badge(code) {
+    if (code === null || code === undefined || code === "") return "<span class='text-muted'>—</span>";
+    var cls = "text-bg-" + (CODE_COL[code] || "secondary");
+    return '<span class="badge ' + cls + '">' + code + " <span class='fw-normal'>" + (CODE_LBL[code] || "") + "</span></span>";
+  }
+
+  function rendre(d) {
+    document.getElementById("copyContent").style.display = "";
+    document.getElementById("copyChips").innerHTML =
+      chip("text-bg-dark", d.id) +
+      chip("text-bg-danger", d.n_err_expert + " err. expert") +
+      chip("text-bg-primary", d.n_err_modele + " err. modèle") +
+      chip("text-bg-warning", d.n_desaccord + " désaccord(s)") +
+      chip("text-bg-success", d.n_accord + "/" + (d.n_accord + d.n_desaccord) + " accord") +
+      (d.n_exclus ? chip("text-bg-secondary", d.n_exclus + " illisible(s) expert") : "");
+
+    // Image + segmentation
+    img.onload = function () { dessinerBoxes(); };
+    img.src = "data_copies/" + d.image;
+    if (d.segmentation && d.segmentation.lines) {
+      boxes = d.segmentation.lines.map(function (l, i) {
+        return { x0: l.bbox[0], y0: l.bbox[1], x1: l.bbox[2], y1: l.bbox[3], idx: i };
+      });
+      document.getElementById("segNote").textContent =
+        "Segmentation " + d.segmentation.preset + " + " + d.segmentation.transcriber +
+        " : " + boxes.length + " lignes détectées.";
+      var ol = document.getElementById("htrLines");
+      ol.innerHTML = "";
+      d.segmentation.lines.forEach(function (l, i) {
+        var li = document.createElement("li");
+        li.id = "htr-" + i;
+        li.style.cursor = "pointer";
+        li.innerHTML = "<span class='badge text-bg-light border me-1'>" + (i + 1) + "</span>" +
+          (l.text || "<span class='text-muted'>∅</span>");
+        li.addEventListener("mouseenter", function () { surligner(i, true); });
+        li.addEventListener("mouseleave", function () { surligner(i, false); });
+        ol.appendChild(li);
+      });
+      document.getElementById("cardHtr").style.display = "";
+    } else {
+      boxes = [];
+      document.getElementById("segNote").textContent =
+        "Segmentation non exportée (export fait avec --no-htr).";
+      document.getElementById("cardHtr").style.display = "none";
+    }
+
+    // Transcription VLM
+    document.getElementById("vlmText").textContent = d.transcription_vlm || "(aucune)";
+
+    // Correction — grille
+    var body = document.getElementById("corrBody");
+    body.innerHTML = "";
+    var tri = d.items.slice().sort(function (a, b) {
+      var ka = a.accord === null ? 2 : (a.accord ? 1 : 0);
+      var kb = b.accord === null ? 2 : (b.accord ? 1 : 0);
+      return ka - kb || a.id.localeCompare(b.id);
+    });
+    tri.forEach(function (it, k) {
+      var tr = document.createElement("tr");
+      if (it.accord === false) tr.className = "table-danger";
+      else if (it.accord === null) tr.className = "table-secondary";
+      var corr = it.correction && it.correction !== it.attendu ? it.correction : "";
+      tr.innerHTML =
+        "<td class='text-muted'>" + (k + 1) + "</td>" +
+        "<td>" + (it.accord === false ? "<strong>" : "") + esc(it.attendu) + (it.accord === false ? "</strong>" : "") + "</td>" +
+        "<td>" + badge(it.code_modele) + "</td>" +
+        "<td>" + badge(it.code_expert) + "</td>" +
+        "<td>" + (corr ? esc(corr) : '<span class="text-muted">—</span>') + "</td>" +
+        "<td class='text-muted'>" + (it.confiance === null || it.confiance === undefined ? "" : it.confiance.toFixed(2)) + "</td>";
+      body.appendChild(tr);
+    });
+    document.getElementById("corrSummary").textContent =
+      d.n_desaccord + " désaccord(s) sur " + d.n_items +
+      " items — les désaccords sont en tête du tableau (rouge). Convention : " +
+      "erreur ⟺ code ≠ 1 (l'absent compte comme erreur) ; « i » = illisible expert " +
+      "(exclu, en gris). « Code M » = modèle, « Code E » = expert, « Correction » " +
+      "= forme attendue selon le modèle.";
+
+    // Textes
+    document.getElementById("texteCorrige").textContent = d.texte_corrige || "(aucun)";
+    document.getElementById("texteAttendu").textContent = d.reference_texte || "(aucun)";
+    document.getElementById("refVote400").textContent = d.reference_vote400 || "(aucune)";
+
+    // focus sur la première boîte après chargement image
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // --- Canvas : boîtes + interaction --------------------------------------
+  function drawBox(b, hot) {
+    ctx.lineWidth = hot ? 5 : 2;
+    ctx.strokeStyle = hot ? "#dc3545" : "#0d6efd";
+    ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    ctx.font = (hot ? 26 : 18) + "px sans-serif";
+    ctx.fillStyle = hot ? "#dc3545" : "#0d6efd";
+    ctx.fillText(String(b.idx + 1), b.x0 + 4, b.y0 - 6 > 0 ? b.y0 - 6 : b.y0 + 22);
+  }
+
+  function dessinerBoxes(hot) {
+    if (!img.complete || !img.naturalWidth) return;
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    boxes.forEach(function (b) { drawBox(b, b.idx === hot); });
+  }
+
+  function surligner(i, on) {
+    dessinerBoxes(on ? i : null);
+    var el = document.getElementById("htr-" + i);
+    if (el) el.style.background = on ? "#fff3cd" : "";
+  }
+
+  canvas.addEventListener("mousemove", function (ev) {
+    var rect = canvas.getBoundingClientRect();
+    var x = (ev.clientX - rect.left) * (canvas.width / rect.width);
+    var y = (ev.clientY - rect.top) * (canvas.height / rect.height);
+    var hit = -1;
+    for (var i = 0; i < boxes.length; i++) {
+      var b = boxes[i];
+      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) { hit = b.idx; break; }
+    }
+    surligner(hit, hit >= 0);
+  });
+  canvas.addEventListener("mouseleave", function () { surligner(-1, false); });
+
+  charger(INDEX.repères.moyenne);
+})();
+</script>

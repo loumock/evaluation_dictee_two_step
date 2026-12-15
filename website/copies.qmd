@@ -1,0 +1,80 @@
+---
+title: "Exemples de copies"
+format: html
+---
+
+```{python}
+#| echo: false
+import json
+import shutil
+import sys
+from pathlib import Path
+
+from IPython.display import HTML
+
+sys.path.insert(0, str(Path.cwd()))
+import _analyse as A  # noqa: E402
+
+INDEX_F = Path("data_copies/index.json")
+if not INDEX_F.exists():
+    display(HTML(A.callout_html(
+        "warning",
+        "Export local requis (données d'élèves)",
+        "Cette page montre, copie par copie, le scan, la segmentation, la "
+        "transcription et la correction. Comme les copies sont des écritures "
+        "d'élèves mineurs, **aucune donnée d'élève n'est versionnée** : ce "
+        "site public ne contient que des métriques. En local, exécutez :\n"
+        "\n"
+        "`uv run python scripts/copies_export.py --base <dossier du run de "
+        "correction> --scans <dossier des scans> --refs <dossier des "
+        "références> --experts s3://…/resultat_dictee_2015.csv --out "
+        "../website/data_copies` puis re-rendez le site — la visionneuse "
+        "s'affichera automatiquement.",
+    )))
+else:
+    index = json.loads(INDEX_F.read_text(encoding="utf-8"))
+    # Synchronise l'export local (gitignorré) dans _site/ : le visionneuse
+    # charge les copies via fetch() relatif. Sur le site public, le dossier
+    # est absent → le message d'aide ci-dessus est affiché.
+    shutil.copytree("data_copies", "_site/data_copies", dirs_exist_ok=True)
+    template = Path("_vueur_copies.html").read_text(encoding="utf-8")
+    safe = json.dumps(index, ensure_ascii=False).replace("</", "<\\/")
+    display(HTML(template.replace("__INDEX_JSON__", safe)))
+```
+
+Cette page explore **un exemple concret** du pipeline de correction sur la
+dictée 2015 : pour chaque copie, on voit le scan original, le découpage en
+lignes (Kraken), la transcription HTR ligne à ligne (TrOCR), la transcription
+VLM pleine page, et la correction item par item (83 items de la grille DEPP)
+comparée aux codes de l'expert.
+
+**Comment choisir une copie** : le menu propose les copies repères —
+meilleure (la plus facile), quartiles 1/3, médiane, pire (la plus difficile) —
+classées par **nombre d'erreurs de l'élève selon l'expert** (la difficulté
+réelle de la copie, pas la difficulté pour le modèle). Toutes les copies du
+run sont disponibles en dessous, de la plus facile à la plus difficile.
+
+**Lecture de la correction** : chaque item de la grille est comparé entre le
+code du modèle (« Code M ») et le code de l'expert (« Code E ») ; les
+**désaccords** sont en tête du tableau et en rouge. « Correction » est la
+forme attendue telle que produite par le modèle ; le texte corrigé complet est
+sous la grille, avec le texte attendu de la grille à côté pour repérer les
+différences.
+
+```{python}
+#| echo: false
+# Résumé de l'échantillon affiché (chiffres du run de correction).
+if INDEX_F.exists():
+    idx = json.loads(INDEX_F.read_text(encoding="utf-8"))
+    q = idx["quartiles"]
+    lignes = [
+        ["n copies", str(idx["n_copies"])],
+        ["erreurs expert — quartile 1 / médiane / quartile 3",
+         f"{q['q1']} / {q['médiane']} / {q['q3']}"],
+        ["segmentation + HTR",
+         (idx["segmentation"]["preset"] + " + " + idx["segmentation"]["transcriber"])
+         if idx.get("segmentation") else "non exportée (--no-htr)"],
+        ["généré le", idx["generated_at"]],
+    ]
+    display(HTML(A.table_html(["", ""], [[l, v] for l, v in lignes])))
+```

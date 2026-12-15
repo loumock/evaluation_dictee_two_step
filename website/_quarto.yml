@@ -8,7 +8,7 @@ website:
   title: "Évaluation de la dictée — pas HTR"
   description: >-
     Comparaison de segmenteurs de lignes et de transcribeurs HTR sur la
-    dictée 2015 (CM2) : 7 combinaisons, 40 copies, référence par vote de
+    dictée 2015 (CM2) : 9 combinaisons, 40 copies, référence par vote de
     trois VLM. DEPP × SSP Lab (INSEE).
   page-footer:
     left: "DEPP × SSP Lab (INSEE)"
@@ -27,6 +27,8 @@ website:
         file: resultats.qmd
       - text: "Codage"
         file: codage.qmd
+      - text: "Copies"
+        file: copies.qmd
 
 format:
   html:

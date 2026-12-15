@@ -39,18 +39,30 @@
   `qwen3-vl` renvoie 404 au routeur), `enable_thinking=False` + garde
   `content=null` dans `ServedVisionModel`, JSON compact + budget 8192 pour le
   codage LLM — commit.
+- [2026-12-15] Run `correction` 40 copies terminé (VLM `gemma4-26b-moe` + LLM
+  `qwen3-8-27b`) ; agrégats de codage exportés dans `website/data/`
+  (accord 77,4 %, kappa 0,473) — page « Codage » du site alimentée (3 bugs
+  latents corrigés au passage : `libelle_run` absent, cellules lien dans
+  `table_html`, coquille `definis`/`definies` dans `codage.qmd`).
+- [2026-12-15] Matrice 3×3 complète (9/9) : runs `blla_filt_off` ×
+  `trocr-large-en` (CER strict 2.454) et `× trocr-small-fr` (7.324) exécutés,
+  agrégats fusionnés dans `website/data/` — page « Résultats » à jour.
+- [2026-12-15] Page « Copies » du site : visionneuse locale (scan + boîtes de
+  segmentation Kraken + HTR ligne à ligne + transcription VLM + correction
+  item par item, classement meilleure/quartiles/médiane/pire par erreurs
+  expertes) ; export local gitignorré `website/data_copies/` (jamais versionné)
+  — commit.
 
 ### En cours
-- [2026-12-15] Matrice 3×3 : run `blla_filt_off` × `trocr-large-en` en cours
-  (GPU), puis `× trocr-small-fr` ; agrégats à fusionner dans `website/data/`.
-- [2026-12-15] Run `correction` 40 copies (VLM `gemma4-26b-moe` + LLM
-  `qwen3-8-27b`) en cours sur llm.lab.
+- (rien — la matrice, le codage et la page Copies sont complets)
 
 ### Discuté / À faire
-- [2026-12-15] Exporter les agrégats de codage vers `website/data/`
-  (`coding_metrics.py --out`) pour alimenter la page « Codage » du site.
 - [2026-12-15] Stoker la clé llm.lab dans le Vault Onyxia pour que les prochains
   runs servis n'aient plus besoin de la clé en dur dans la session.
+- [2026-12-15] Le « CER du texte corrigé » de la page Codage est à 0 par
+  construction (le texte attendu de la grille est dans le prompt du LLM, qui
+  peut le copier) : à discuter avec la DEPP (métrique non informative dans ce
+  montage, attendue en production où la grille est connue).
 
 ---
 
@@ -85,8 +97,13 @@ evaluation_dictee_two_step/
 │                          relisent au rendu les agrégats versionnés de
 │                          website/data/ (métriques seules, aucune donnée
 │                          d'élève) ; pages : Accueil / Méthode / Métriques /
-│                          Résultats (transcription) / Codage (codes vs experts) ;
+│                          Résultats (transcription) / Codage (codes vs experts) /
+│                          Copies (visionneuse par copie : scan + segmentation +
+│                          transcription + correction) ;
 │                          _analyse.py = chargement + mise en forme ;
+│                          data_copies/ = export LOCAL des copies (gitignorré,
+│                          jamais versionné) synchronisé dans _site/ au rendu ;
+│                          _vueur_copies.html = template du visionneuse ;
 │                          doc : website/data/README.md
 └── evaluation/          ← LA PARTIE PRINCIPALE (toutes les commandes s'y exécutent)
     ├── README.md        ← doc détaillée + section « Comment exécuter le code »
@@ -105,10 +122,16 @@ evaluation_dictee_two_step/
     │   ├── comparaison_metrics.py  ← agrégats dictée 2015 (CER/WER strict &
     │   │                             tolérant, SDI, temps, IC bootstrap) ;
     │   │                             --base <dossier runs/+ref/> [--out website/data]
-    │   └── coding_metrics.py       ← agrégats de CODAGE (codes modèle vs codes
-    │                                 experts : accord, kappa, rappel, sur-correction,
-    │                                 ECE, courbe de renvoi, CER/WER du texte corrigé) ;
-    │                                 --base <dossier runs> --experts <CSV> [--out website/data]
+    │   ├── coding_metrics.py       ← agrégats de CODAGE (codes modèle vs codes
+    │   │                             experts : accord, kappa, rappel, sur-correction,
+    │   │                             ECE, courbe de renvoi, CER/WER du texte corrigé) ;
+    │   │                             --base <dossier runs> --experts <CSV> [--out website/data]
+    │   └── copies_export.py        ← export LOCAL des copies pour la page « Copies »
+    │                                 (scan PNG + segmentation Kraken + HTR ligne à
+    │                                 ligne + transcription VLM + codes × experts +
+    │                                 classement meilleure/quartiles/pire) ;
+    │                                 --base <run correction> --scans <…> --experts <CSV>
+    │                                 --out ../website/data_copies [--no-htr]
     └── src/evaluation_dictee/
         ├── cli.py             ← point d'entrée `evaluation-dictee` (argparse + interactif)
         ├── config.py          ← RunConfig + résolveur (CLI > YAML > défauts) + approche déduite
@@ -167,6 +190,11 @@ uv run python scripts/comparaison_metrics.py --base <dossier de travail> --out .
 uv run python scripts/coding_metrics.py --base <dossier de travail> \
     --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv           # → base/results/
 uv run python scripts/coding_metrics.py --base <…> --experts <…> --out ../website/data
+# Export local des copies pour la page « Copies » (données d'élève : jamais versionné) :
+uv run python scripts/copies_export.py --base <dossier run de correction> \
+    --scans <dossier scans> --refs <dossier refs> \
+    --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv \
+    --out ../website/data_copies                                                    # +--no-htr sans GPU
 # Site des résultats (Quarto ; rend les pages qui rechargent website/data/) :
 uv run quarto render ../website
 ```

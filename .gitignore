@@ -5,6 +5,9 @@ data/
 !evaluation/src/evaluation_dictee/data/
 # …et les agrégats du site (métriques seules, aucune donnée d'élève)
 !website/data/
+# …Sauf les copies exportées pour la page « Copies » (DONNÉES D'ÉLÈVES :
+# jamais versionnées, export local via scripts/copies_export.py)
+website/data_copies/
 *.jsonl
 !evaluation/configs/**/*.json
 .ipynb_checkpoints/
