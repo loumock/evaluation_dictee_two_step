@@ -49,10 +49,12 @@ statistiquement ; deux IC **disjoints** signalent une différence robuste.
 
 ## Temporalisation
 
-Les temps mesurés sont **indicatifs** : la matrice de 40 copies a tourné
-**2 runs en parallèle** sur une même H100 (batch 64). Ils se comparent entre
-combinaisons, pas en valeur absolue — seul le run de contrôle (394 copies,
-non sollicité, 12,8 s/copy) donne un temps de référence isolé.
+Les temps mesurés sont **indicatifs** : les 7 runs initiaux de la matrice de
+40 copies ont tourné **2 en parallèle** sur une même H100 (batch 64), et les
+2 runs « filtres off » ont été exécutés isolés sur une T4 — leurs temps ne
+sont pas comparables en valeur absolue aux autres. Ils se comparent entre
+combinaisons sur la même machine — seul le run de contrôle (394 copies, H100
+non sollicitée, 12,8 s/copy) donne un temps de référence isolé.
 
 ## Codage (page [Codage](codage.html))
 

@@ -66,13 +66,13 @@ Trois modèles TrOCR (vision-encoder-decoder), décodage **beam search = 4**,
 
 - Approche **`three_stage`** : découpage → transcription (le codage est
   désactivé au périmètre de cette étude).
-- Matrice **3 segmentations × 3 transcribeurs**, soit 7 combinaisons
-  exécutées (les deux `blla_filt_off × {large-en, small-fr}` n'ont pas été
-  menées : ce preset est une variante de `blla_default` sans effet attendu
-  sur des modèles hors domaine).
-- GPU **NVIDIA H100** ; les 40-copy tournent 2 runs à la fois (les temps
-  mesurés sont donc **indicatifs**, à comparer entre combinaisons mais pas
-  en valeur absolue) — seul le run de contrôle a été mené sans contention.
+- Matrice **3 segmentations × 3 transcribeurs**, soit 9 combinaisons
+  exécutées.
+- GPU **NVIDIA H100** pour les 7 runs initiaux (2 runs à la fois) et
+  **NVIDIA T4** pour les 2 runs « filtres off » exécutés isolés : les temps
+  mesurés sont donc **indicatifs**, à comparer entre combinaisons sur la même
+  machine mais pas en valeur absolue — seul le run de contrôle a été mené
+  sans contention.
 - **7 copies** ont une référence quasi vide (1–8 caractères, l'ensemble de
   VLM n'a pas pu les lire) : contre elles le CER diverge, elles sont
   **exclues de tous les runs** (traitement identique, et documenté).

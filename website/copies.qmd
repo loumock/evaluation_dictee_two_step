@@ -65,8 +65,14 @@ différences.
 #| echo: false
 # Résumé de l'échantillon affiché (chiffres du run de correction).
 if INDEX_F.exists():
+    from datetime import datetime as _dt
+
     idx = json.loads(INDEX_F.read_text(encoding="utf-8"))
     q = idx["quartiles"]
+    try:
+        genere = _dt.fromisoformat(idx["generated_at"]).strftime("%d/%m/%Y, %H:%M (UTC)")
+    except (KeyError, TypeError, ValueError):
+        genere = idx.get("generated_at", "—")
     lignes = [
         ["n copies", str(idx["n_copies"])],
         ["erreurs expert — quartile 1 / médiane / quartile 3",
@@ -74,7 +80,7 @@ if INDEX_F.exists():
         ["segmentation + HTR",
          (idx["segmentation"]["preset"] + " + " + idx["segmentation"]["transcriber"])
          if idx.get("segmentation") else "non exportée (--no-htr)"],
-        ["généré le", idx["generated_at"]],
+        ["généré le", genere],
     ]
     display(HTML(A.table_html(["", ""], [[l, v] for l, v in lignes])))
 ```

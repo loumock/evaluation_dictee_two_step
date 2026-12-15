@@ -180,8 +180,9 @@ if not METRICS.empty:
     display(HTML(A.table_html(
         ["Combinaison", "t découpage (s/copie)", "t HTR (s/copie)", "t total (s/copie)"],
         lignes,
-        "Temps **indicatifs** : la matrice a tourné 2 runs en parallèle sur une même H100 (batch 64). "
-        "Seul le run de contrôle (dernière ligne, non sollicité) donne un temps de référence isolé.",
+        "Temps **indicatifs** : 7 runs sur une H100 (2 en parallèle, batch 64) ; les 2 runs « filtres off » "
+        "exécutés isolés sur une T4, non comparables en valeur absolue. Seul le run de contrôle "
+        "(dernière ligne, non sollicité) donne un temps de référence isolé.",
     )))
     import matplotlib.pyplot as plt
 
@@ -193,7 +194,7 @@ if not METRICS.empty:
     ax.set_xticks(range(len(runs)))
     ax.set_xticklabels([A.LIBELLES[r].replace(" × ", "\n×\n") for r in runs], fontsize=8)
     ax.set_ylabel("Secondes / copie")
-    ax.set_title("Temps de pipeline — 40 copies, H100 (temps partagés, indicatifs)")
+    ax.set_title("Temps de pipeline — 40 copies (7 runs H100 + 2 runs T4 « filtres off », indicatifs)")
     ax.legend()
     fig.tight_layout()
 ```
@@ -271,8 +272,9 @@ suppression qui font foi : un mot omis est un item systématiquement mal codé.
 - **Référence machine** : la référence est un vote de 3 VLM, pas un texte
   humain — les métriques mesurent l'accord avec un ensemble de machines
   (98 % des copies ont au moins un mot contesté par les trois lecteurs).
-- **Temps indicatifs** : 2 runs en parallèle sur une H100 (batch 64) ; seul
-  le run de contrôle est isolé.
+- **Temps indicatifs** : 7 runs sur une H100 (2 en parallèle), les 2 runs
+  « filtres off » sur une T4 — non comparables en valeur absolue ; seul le
+  run de contrôle est isolé.
 - **Fidélité seule** : aucun codage aval — l'impact réel sur le kappa par
   item contre les codes experts n'est pas mesuré ici.
 

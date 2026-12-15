@@ -52,6 +52,13 @@
   item par item, classement meilleure/quartiles/médiane/pire par erreurs
   expertes) ; export local gitignorré `website/data_copies/` (jamais versionné)
   — commit.
+- [2026-12-15] Site : corrections d'erreurs après relecture des 6 pages —
+  sommaire Accueil (7→9 combinaisons, lignes Codage/Copies ajoutées, « le
+  codage est hors périmètre » obsolète), methode (matrice 9/9, machines
+  H100/T4), resultats/evaluation (notes de temps : les 2 runs « filtres off »
+  tournés isolés sur T4, non comparables en absolu), codage.qmd (FutureWarning
+  pandas groupby visible au rendu → `observed=True` ; coquille « détección »),
+  copies.qmd (date « généré le » formatée) — commit + push.
 
 ### En cours
 - (rien — la matrice, le codage et la page Copies sont complets)

@@ -59,10 +59,10 @@ L'évaluation d'une copie de dictée se décompose en :
    l'élève préservées ;
 3. **Codage** des fautes item par item (grille de la dictée).
 
-Ce site porte sur les **étapes 1 et 2** : elles conditionnent tout l'aval —
-un texte mal lu ne peut pas être correctement codé. Le codage (étape 3) est
-hors périmètre : la dictée 2015 n'a pas de grille de codage versionnée dans
-le dépôt.
+Ce site porte d'abord sur les **étapes 1 et 2** : elles conditionnent tout
+l'aval — un texte mal lu ne peut pas être correctement codé. L'étape 3 est
+couverte par les pages [Codage](codage.html) (codage automatique face aux
+codes experts) et [Copies](copies.html) (exploration copie par copie).
 
 ## Pourquoi cette comparaison
 
@@ -79,7 +79,9 @@ coût de temps ?**
 | --- | --- |
 | **[Données & méthode](methode.html)** | Le corpus, la référence par vote, les modèles et le protocole d'exécution. |
 | **[Métriques](evaluation.html)** | La définition de chaque métrique (CER/WER strict & tolérant, SDI, temps, IC). **À lire avant les résultats.** |
-| **[Résultats](resultats.html)** | Les 7 combinaisons comparées : tableaux, figures, discussion, limites, recommandation. |
+| **[Résultats](resultats.html)** | Les 9 combinaisons comparées : tableaux, figures, discussion, limites, recommandation. |
+| **[Codage](codage.html)** | Le codage automatique face aux codes experts : accord, kappa, sur-correction, courbe de renvoi. |
+| **[Copies](copies.html)** | L'exploration copie par copie : scan, segmentation, transcription, correction (export local uniquement). |
 
 **Rapport complet** : [dictee2015_comparaison.pdf](report/dictee2015_comparaison.pdf)
 (document LaTeX avec l'intégralité des tableaux et la discussion détaillée).

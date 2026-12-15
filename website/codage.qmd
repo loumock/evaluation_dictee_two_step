@@ -346,8 +346,8 @@ if not PER_COPY.empty and "n_vp" in PER_COPY.columns:
                     continue
                 mets = _mets(s)
                 g = _groupes(s[col])
-                centres = s.groupby(g)[col].median()
-                vals = mets[mcle].groupby(g).agg(["mean", "std", "count"])
+                centres = s.groupby(g, observed=True)[col].median()
+                vals = mets[mcle].groupby(g, observed=True).agg(["mean", "std", "count"])
                 sem = 1.96 * vals["std"].fillna(0) / np.sqrt(vals["count"])
                 y = vals["mean"] * 100 if est_pct else vals["mean"]
                 err = sem * 100 if est_pct else sem
@@ -413,7 +413,7 @@ if CODAGE:
         "<code>expert:9 → modèle:1</code> = sur-correction (faute inaperçue) ; "
         "<code>expert:1 → modèle:9</code> et <code>expert:1 → modèle:0</code> = "
         "sur-détection (mot correct sanctionné) ; "
-        "<code>expert:9 → modèle:0</code> = faute mal catégorisée (détección, type "
+        "<code>expert:9 → modèle:0</code> = faute mal catégorisée (détection, type "
         "d'erreur différent).",
     )))
 ```
