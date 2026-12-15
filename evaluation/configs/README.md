@@ -9,6 +9,8 @@
 # - correction_dictee2015.yaml : transcription VLM + correction par LLM
 #   (mode `correction` : le LLM joue le correcteur expert — code, correction,
 #   confiance, texte corrigé ; nécessite llm.lab + grille).
+# - correction_dictee2015_c40.yaml : idem, 40 copies (graine 0, pool vote_400)
+#   : l'échantillon commun du site (comparaison + codage sur les mêmes copies).
 # - correction_dictee2015_three_stage.yaml : idem en three_stage
 #   (Kraken + TrOCR, machine GPU, + llm.lab).
 #

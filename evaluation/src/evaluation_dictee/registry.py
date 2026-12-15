@@ -113,7 +113,17 @@ REGISTRY: dict[str, ModelSpec] = {
         "vision",
         served="qwen3-vl",
         notes="VLM multimodal : lecture + codage pleine page en une passe (end2end) "
-        "ou transcription seule (two_stage).",
+        "ou transcription seule (two_stage). Hors service au routeur llm.lab depuis "
+        "2026-12 (404 « model not found » malgré le catalogue) — préférer "
+        "gemma4-26b-moe.",
+    ),
+    "gemma4-26b-moe": ModelSpec(
+        "gemma4-26b-moe",
+        "vision",
+        served="gemma4-26b-moe",
+        notes="VLM multimodal (MoE) : transcription pleine page ; déjà utilisé dans "
+        "les expérimentations end2end du projet. Réponse directe (sans chaîne de "
+        "raisonnement) : fidèle aux fautes, contrairement aux modèles reasoning.",
     ),
     "paddleocr-vl": ModelSpec(
         "paddleocr-vl",

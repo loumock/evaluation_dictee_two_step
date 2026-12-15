@@ -318,7 +318,8 @@ def correct_with_llm(model, transcription: str, grid: dict) -> dict:
         "- \"correction\" : la forme correcte de l'item (le mot tel qu'il doit être "
         "écrit, d'après la grille) ;\n"
         '- "confidence" : ta confiance dans ce code, un nombre entre 0 et 1.\n'
-        "Réponds UNIQUEMENT avec du JSON de la forme :\n"
+        "Réponds UNIQUEMENT avec du JSON **compact** (sans indentation ni saut "
+        "de ligne), de la forme :\n"
         '{"items": [{"id": "...", "code": "...", "correction": "...", '
         '"confidence": 0.0}, ...], "texte_corrige": "la dictée entièrement '
         "corrigée, dans l'ordre de la grille\"}\n\n"
@@ -327,7 +328,9 @@ def correct_with_llm(model, transcription: str, grid: dict) -> dict:
         f"Texte attendu : {grid.get('reference_text', '')}\n"
         f"Items : {json.dumps(_grille_compacte(grid), ensure_ascii=False)}"
     )
-    raw = model._chat([{"role": "user", "content": prompt}], max_tokens=4096)
+    # 8192 : 83 items en JSON compact + texte corrigé ; 4096 tronquait la
+    # réponse (le JSON indenté dépasse le budget) — vérifié 2026-12-15.
+    raw = model._chat([{"role": "user", "content": prompt}], max_tokens=8192)
     start, end = raw.find("{"), raw.rfind("}")
     out: dict = {
         "kind": "items",

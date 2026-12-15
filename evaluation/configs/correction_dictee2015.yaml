@@ -19,7 +19,10 @@ approach: two_stage
 dataset: dictee-2015
 
 vision:                      # transcription pleine page
-  model: qwen3-vl
+  # qwen3-vl est indisponible au routeur llm.lab (404 « model not found »
+  # malgré la présence dans le catalogue, vérifié 2026-12-15) : gemma4-26b-moe,
+  # VLM déjà utilisé dans les expérimentations end2end du projet.
+  model: gemma4-26b-moe
 
 coding:
   mode: correction           # LLM correcteur expert (code + correction + confiance)

@@ -1,0 +1,45 @@
+# Expérience : dictée 2015 — correction + codage par LLM (two_stage), 40 copies.
+#
+# Même sous-échantillon que la matrice de comparaison (40 copies, graine 0,
+# pool des 400 scans vote_400) : les pages du site partagent un échantillon
+# commun. Le VLM transcrit la copie (fautes conservées), puis le LLM de
+# correction joue le correcteur expert : pour chaque item il renvoie le code
+# (convention experts : 1 = correct, 9 = erreur, 0 = absent), la correction
+# (forme attendue) et une confiance.
+#
+# L'accord contre les codes experts (resultat_dictee_2015.csv) se calcule
+# APRÈS les runs, sans toucher aux copies :
+#   uv run python scripts/coding_metrics.py \
+#       --base /tmp/opencode/correction2015 \
+#       --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv \
+#       --out ../website/data
+#
+# Lancement (SSP Cloud, llm.lab : LLM_BASE_URL + LLM_API_KEY) :
+#   evaluation-dictee --config configs/correction_dictee2015_c40.yaml
+approach: two_stage
+dataset: dictee-2015
+
+vision:                      # transcription pleine page
+  # qwen3-vl est indisponible au routeur llm.lab (404 « model not found »
+  # malgré la présence dans le catalogue, vérifié 2026-12-15) : gemma4-26b-moe,
+  # VLM déjà utilisé dans les expérimentations end2end du projet.
+  model: gemma4-26b-moe
+
+coding:
+  mode: correction           # LLM correcteur expert (code + correction + confiance)
+  model: qwen3-8-27b
+
+grid:
+  scheme: simplifiee         # codes 1 (correct) / 9 (erreur) / 0 (absent)
+
+data:
+  limit: 40                  # mêmes 40 copies que la matrice de comparaison
+  seed: 0
+  scans: /tmp/opencode/dictee2015/scans   # pool vote_400 (400 scans locaux)
+  annotations: s3://projet-production-ecrits-depp/resultat_dictee_2015.csv
+
+run:
+  device: auto
+  concurrency: 4             # appels servis en parallèle
+  out_dir: /tmp/opencode/correction2015
+  run_name: dictee2015_two_stage_correc_qwen3-8-27b_c40

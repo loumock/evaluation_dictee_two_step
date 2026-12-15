@@ -59,12 +59,20 @@ class ServedVisionModel:
                 être une liste de parties (texte + image_url data-URI).
             temperature: température d'échantillonnage.
             max_tokens: nombre maximal de tokens générés.
+
+        Notes:
+            ``chat_template_kwargs.enable_thinking = False`` désactive la
+            chaîne de raisonnement des modèles reasoning servis (Qwen3) :
+            sinon le raisonnement consomme ``max_tokens`` et ``content``
+            renvoie ``null`` (piège : les copies exigent une réponse directe,
+            pas une réflexion). Les modèles non reasoning l'ignorent.
         """
         payload = {
             "model": self.name,
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
+            "chat_template_kwargs": {"enable_thinking": False},
         }
         req = urllib.request.Request(
             self._url, data=json.dumps(payload).encode(), headers=self._headers
@@ -75,7 +83,14 @@ class ServedVisionModel:
         except urllib.error.HTTPError as e:
             body = e.read().decode(errors="replace")[:500]
             raise ServedModelError(f"HTTP {e.code} de llm.lab : {body}") from e
-        return data["choices"][0]["message"]["content"]
+        content = data["choices"][0]["message"].get("content")
+        if content is None:
+            raise ServedModelError(
+                f"le modèle servi {self.name!r} n'a pas renvoyé de contenu "
+                "(content=null) : le budget max_tokens est probablement "
+                "épuisé par le raisonnement avant la réponse."
+            )
+        return content
 
     # ------------------------------------------------------------------
     @staticmethod

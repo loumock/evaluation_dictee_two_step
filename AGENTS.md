@@ -32,14 +32,25 @@
 - [2026-12-15] Typage des fautes GECToR : `models/grammar.py` (GectorClassifier
   + `complete_grid`, extra `grammar` ONNX/CPU), registre `gector-bert-fr`
   (famille `classifier`), 6 tests — commit.
+- [2026-12-15] Dossier de travail dictee2015 reconstruit depuis S3 (400 scans
+  vote_400 + 400 références) ; configs manquantes de la matrice créées
+  (`blla_filt_off` × `trocr-large-en` / `trocr-small-fr`).
+- [2026-12-15] Modèles servis corrigés : `gemma4-26b-moe` au registre (le
+  `qwen3-vl` renvoie 404 au routeur), `enable_thinking=False` + garde
+  `content=null` dans `ServedVisionModel`, JSON compact + budget 8192 pour le
+  codage LLM — commit.
 
 ### En cours
-- [2026-12-15] Matrice de comparaison incomplète (7/9) : lancer les runs
-  manquants `blla_filt_off` × `trocr-large-en` et `trocr-small-fr` (machine GPU).
+- [2026-12-15] Matrice 3×3 : run `blla_filt_off` × `trocr-large-en` en cours
+  (GPU), puis `× trocr-small-fr` ; agrégats à fusionner dans `website/data/`.
+- [2026-12-15] Run `correction` 40 copies (VLM `gemma4-26b-moe` + LLM
+  `qwen3-8-27b`) en cours sur llm.lab.
 
 ### Discuté / À faire
 - [2026-12-15] Exporter les agrégats de codage vers `website/data/`
   (`coding_metrics.py --out`) pour alimenter la page « Codage » du site.
+- [2026-12-15] Stoker la clé llm.lab dans le Vault Onyxia pour que les prochains
+  runs servis n'aient plus besoin de la clé en dur dans la session.
 
 ---
 
@@ -388,6 +399,20 @@ fine-tuning (segmentation + HTR).
   (C_INCLUDE_PATH vers un Python.h uv-managé ; endpoint S3).
 - Python 3.12 recommandé en GPU (kraken/torch ne suivent pas toujours le dernier
   Python).
+- **Modèles servis llm.lab (vérifié 2026-12-15)** :
+  - `qwen3-vl` est **liste dans le catalogue** (`/api/models`) mais le routeur
+    renvoie **404 « model not found »** : l'entrée est périmée. VLM de service :
+    `gemma4-26b-moe` (réponse directe, sans chaîne de raisonnement — les modèles
+    reasoning risquent de « corriger » les fautes des élèves, interdit).
+  - Les modèles **reasoning** (`qwen3-8-27b`, `qwen4-35b-moe`) mettent leur
+    raisonnement dans `reasoning_content` ; s'il épuise `max_tokens`,
+    `content` renvoie **null**. `ServedVisionModel._chat` envoie donc
+    `chat_template_kwargs.enable_thinking = False` (ignoré par les modèles
+    non reasoning) et lève une `ServedModelError` explicite si `content` est
+    null.
+  - Les réponses de codage LLM doivent être en **JSON compact** : indenté, les
+    83 items de la grille dépassent le budget de tokens et la réponse est
+    tronquée (le parsing renvoie alors un codage vide, silencieusement).
 
 ## 11. Comment vérifier un changement
 
