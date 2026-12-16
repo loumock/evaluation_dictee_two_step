@@ -132,6 +132,11 @@
   `copies_update_htr.py` → réexport `website/data/` (**accord 58,0 % /
   kappa 0,301**, vs 58,4 % / 0,305 avant — le LLM est stochastique) →
   re-rendu, visionneuse fonctionnel — commit.
+- [2026-12-16] Export local Copies sauvegardé sur S3 (`s3://projet-production-
+  ecrits-depp/data_copies/`, 81 fichiers vérifiés par taille) : le workspace
+  peut être recréé à tout moment (le 2026-12-16 même, cf. entrée ci-dessus) —
+  la restauration est désormais une commande au lieu d'une reconstruction
+  complète de ~1 h — commit.
 ### En cours
 - (rien — la reconstruction de l'export Copies est terminée)
 
@@ -187,6 +192,8 @@ evaluation_dictee_two_step/
 │                          _analyse.py = chargement + mise en forme ;
 │                          data_copies/ = export LOCAL des copies (gitignorré,
 │                          jamais versionné) synchronisé dans _site/ au rendu ;
+│                          BACKUP S3 : s3://projet-production-ecrits-depp/
+│                          data_copies/ (restaurable en cas de workspace neuf) ;
 │                          _vueur_copies.html = template du visionneuse ;
 │                          doc : website/data/README.md
 └── evaluation/          ← LA PARTIE PRINCIPALE (toutes les commandes s'y exécutent)
@@ -307,6 +314,10 @@ uv run python scripts/coding_metrics.py --base /tmp/opencode/htr_correc2015 \
 #   3) re-coder l'export local Copies avec les codes HTR :
 uv run python scripts/copies_update_htr.py --out ../website/data_copies \
     --run /tmp/opencode/htr_correc2015
+# Sauvegarde / restauration de l'export Copies (données d'élève : S3 seulement,
+# jamais Git) — après chaque réexport, et au réveil d'un workspace neuf :
+uv run python -c "import fsspec,os; fs=fsspec.filesystem('s3'); [fs.put(os.path.join(r,f), 's3://projet-production-ecrits-depp/data_copies/'+os.path.relpath(os.path.join(r,f), '../website/data_copies')) for r,_,fs_ in os.walk('../website/data_copies') for f in fs_]"   # → S3
+uv run python -c "import fsspec,os; fs=fsspec.filesystem('s3'); os.makedirs('../website/data_copies', exist_ok=True); [fs.get(f, '../website/data_copies/'+f.split('data_copies/')[-1]) for f in fs.find('s3://projet-production-ecrits-depp/data_copies/')]"   # ← S3
 # Site des résultats (Quarto ; rend les pages qui rechargent website/data/) :
 uv run quarto render ../website
 ```
