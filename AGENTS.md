@@ -169,12 +169,18 @@
   n'émettait jamais 3/4/5 (alors que les experts 3/4/5). Code validé localement
   (test sans LLM, `test_grammar` 6/6) ; **à régénérer sur les 40 copies**
   (llm.lab) pour refléter sur le site — commit.
+- [2026-12-16] **Régénération barème complet du run `…_correc_qwen3-8-27b_c40`**
+  (40 copies, llm.lab, `correction_htr.py --grid-scheme complete`) : codes 3/4/5
+  émis, agrégats réexportés `website/data/` — **accord 60,2 % / kappa 0,305**
+  (vs 58,0 % / 0,301 en simplifiee), export Copies re-codé, site re-rendu.
 ### En cours
-- [2026-12-16] Régénération du run `…_correc_qwen3-8-27b_c40` sur les 40
-  copies avec le barème complet (`correction_htr.py --grid-scheme complete`,
-  llm.lab) — validation 1 copie OK (codes 3/4/5 émis). Ensuite : réexport
-  `coding_metrics.py --out ../website/data` + re-codage `copies_update_htr.py`
-  + re-rendu du site.
+- [2026-12-16] **Vérification de la fidélité du LLM de correction** (demande
+  utilisateur) : donner la transcription de référence `reference_vote400` (lecture
+  fidèle du travail réel, sans bruit HTR) au LLM correcteur et comparer ses codes
+  aux codes experts. `scripts/verif_examinateur.py` ; validation 1 copie : accord
+  exact 78,3 % / binaire 83,1 % (vs 58 % binaire sur le run HTR) → l'écart du run
+  réel vient du bruit HTR, pas du codage LLM. Run 40 copies en cours ; enregistrement
+  de toutes les données (run + agrégats) à la fin.
 
 ### Discuté / À faire
 - [2026-12-16] **Repositionnement des mots intercalés — conclusion de
