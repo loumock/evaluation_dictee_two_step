@@ -155,6 +155,10 @@
   flèche/caret visible). Codage officiel inchangé (porte encore sur l'élaguée) ;
   le repositionnement est une étape visible/validable, à brancher sur le codage
   une fois validé. Export re-sauvegardé S3 (81 fichiers) — commit `b31cb86`.
+- [2026-12-16] Règle ajoutée au guide (section « À chaque démarrage de
+  session ») : ouvrir le site en prévisualisation au démarrage de chaque
+  session (`uv run quarto preview ../website`) pour ancrer l'état courant des
+  résultats avant d'agir — commit.
 ### En cours
 - (rien)
 
@@ -192,6 +196,17 @@
   construction (le texte attendu de la grille est dans le prompt du LLM, qui
   peut le copier) : à discuter avec la DEPP (métrique non informative dans ce
   montage, attendue en production où la grille est connue).
+
+---
+
+## 🔍 À chaque démarrage de session
+
+- **Ouvrir le site** en prévisualisation pour voir l'état courant des
+  résultats avant d'agir : depuis `evaluation/`,
+  `uv run quarto preview ../website` (en arrière-plan). Le rendu recharge
+  `website/data/` ; requis `--extra website` (voir pièges — `uv sync` ébinde
+  les extras). Le site Quarto est la mémoire visible des résultats ; l'ouvrir
+  au démarrage ancre l'état avant tout travail de la session.
 
 ---
 
