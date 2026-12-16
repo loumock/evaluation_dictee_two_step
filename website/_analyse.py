@@ -58,7 +58,11 @@ LIBELLES: dict[str, str] = {
     "cmp_blla_default_trocr-small-fr": "BLLA × small FR",
     "cmp_blla_filt_off_trocr-small-fr": "BLLA (filtres off) × small FR",
     "cmp_legacy_default_trocr-small-fr": "Legacy × small FR",
-    # Run de la page Codage (two_stage : VLM + LLM correcteur).
+    # Run de la page Codage (three_stage : HTR + LLM correcteur) — la
+    # comparaison part de la transcription HTR (Kraken + TrOCR), pas du VLM.
+    "dictee2015_three_stage_correc_qwen3-8-27b_c40": "HTR + LLM correcteur",
+    # Run two_stage (VLM + LLM correcteur), conservé pour une éventuelle
+    # comparaison côte à côte.
     "dictee2015_two_stage_correc_qwen3-8-27b_c40": "VLM + LLM correcteur",
 }
 

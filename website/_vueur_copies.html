@@ -35,11 +35,6 @@
 
     <div class="col-lg-7">
       <div class="card">
-        <div class="card-header py-1 fw-bold">Transcription VLM <span class="text-muted fw-normal">(lecture pleine page, fautes conservées)</span></div>
-        <div class="card-body p-2"><pre id="vlmText" class="mb-0 small" style="white-space:pre-wrap;"></pre></div>
-      </div>
-
-      <div class="card mt-3">
         <div class="card-header py-1 fw-bold">Correction <span class="text-muted fw-normal">(grille DEPP : codes modèle × codes experts — les désaccords en rouge)</span></div>
         <div class="card-body p-2">
           <div id="corrSummary" class="mb-2 small"></div>
@@ -195,9 +190,6 @@
         "Segmentation non exportée (export fait avec --no-htr).";
       document.getElementById("cardHtr").style.display = "none";
     }
-
-    // Transcription VLM
-    document.getElementById("vlmText").textContent = d.transcription_vlm || "(aucune)";
 
     // Correction — grille
     var body = document.getElementById("corrBody");

@@ -44,9 +44,10 @@ else:
 
 Cette page explore **un exemple concret** du pipeline de correction sur la
 dictée 2015 : pour chaque copie, on voit le scan original, le découpage en
-lignes (Kraken), la transcription HTR ligne à ligne (TrOCR), la transcription
-VLM pleine page, et la correction item par item (83 items de la grille DEPP)
-comparée aux codes de l'expert.
+lignes (Kraken), la transcription HTR ligne à ligne (TrOCR) — qui sert de
+**référence** —, et la correction item par item (83 items de la grille DEPP)
+comparée aux codes de l'expert. Le codage part de la **transcription HTR**
+(Kraken + TrOCR), pas d'un VLM.
 
 **Comment choisir une copie** : le menu propose les copies repères —
 meilleure (la plus facile), quartiles 1/3, médiane, pire (la plus difficile) —

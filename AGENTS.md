@@ -67,6 +67,22 @@
   pandas groupby visible au rendu → `observed=True` ; coquille « détección »),
   copies.qmd (date « généré le » formatée) — commit + push.
 
+- [2026-12-16] Page Codage + Copies : la comparaison part désormais de la
+  transcription **HTR** (Kraken `blla_default` + TrOCR `trocr-large-fr`), pas du
+  VLM. Nouveau run `dictee2015_three_stage_correc_qwen3-8-27b_c40` (correction
+  LLM sur l'HTR, 40 copies) généré par `scripts/correction_htr.py` (réutilise la
+  transcription HTR **déterministe** de l'export `data_copies`, ne relance que le
+  LLM : pas de GPU, pas de scans) + `scripts/copies_update_htr.py` (re-code
+  l'export Copies : remplace `code_modele`/`correction`/`confiance`/`texte_corrige`
+  par ceux du run HTR, recalcule accord/effectifs, vide `transcription_vlm`).
+  Agrégats réexportés dans `website/data/` (run HTR en lieu et place du run VLM) :
+  **accord 57,8 % / kappa 0,294** (vs VLM 77,4 % / 0,473 — l'HTR plus bruitée
+  dégrade le codage, résultat attendu). Page Copies : carte « Transcription VLM »
+  retirée du visionneuse, la HTR (colonne gauche) est la référence. Fix bug latent
+  `codage.qmd` (cellule sur-correction/sur-détection par item) : `errorbar` levait
+  « xerr must not contain negative values » quand l'IC de Wilson recalculé depuis le
+  comptage arrondi ne contient pas le taux stocké → clip à 0 (comme la cellule
+  prévalence).
 ### En cours
 - (rien — la matrice, le codage et la page Copies sont complets)
 
@@ -143,12 +159,23 @@ evaluation_dictee_two_step/
     │   │                             experts : accord, kappa, rappel, sur-correction,
     │   │                             ECE, courbe de renvoi, CER/WER du texte corrigé) ;
     │   │                             --base <dossier runs> --experts <CSV> [--out website/data]
-    │   └── copies_export.py        ← export LOCAL des copies pour la page « Copies »
-    │                                 (scan PNG + segmentation Kraken + HTR ligne à
-    │                                 ligne + transcription VLM + codes × experts +
-    │                                 classement meilleure/quartiles/pire) ;
-    │                                 --base <run correction> --scans <…> --experts <CSV>
-    │                                 --out ../website/data_copies [--no-htr]
+    │   ├── copies_export.py        ← export LOCAL des copies pour la page « Copies »
+    │   │                             (scan PNG + segmentation Kraken + HTR ligne à
+    │   │                             ligne + transcription VLM + codes × experts +
+    │   │                             classement meilleure/quartiles/pire) ;
+    │   │                             --base <run correction> --scans <…> --experts <CSV>
+    │   │                             --out ../website/data_copies [--no-htr]
+    │   ├── correction_htr.py       ← run de correction three_stage (HTR → LLM
+    │   │                             correcteur) sur les 40 copies : réutilise la
+    │   │                             transcription HTR déterministe de l'export
+    │   │                             data_copies (pas de GPU/scans), ne relance que
+    │   │                             le LLM. → <out>/runs/<run>_predictions.jsonl
+    │   │                             (llm.lab : LLM_BASE_URL + LLM_API_KEY)
+    │   └── copies_update_htr.py    ← re-code l'export LOCAL Copies (data_copies)
+    │                                 avec un run HTR : code_modele/correction/
+    │                                 confiance/texte_corrige → run HTR, recalcule
+    │                                 accord/effectifs, vide transcription_vlm ;
+    │                                 --out <data_copies> --run <dossier run HTR>
     └── src/evaluation_dictee/
         ├── cli.py             ← point d'entrée `evaluation-dictee` (argparse + interactif)
         ├── config.py          ← RunConfig + résolveur (CLI > YAML > défauts) + approche déduite
@@ -212,6 +239,16 @@ uv run python scripts/copies_export.py --base <dossier run de correction> \
     --scans <dossier scans> --refs <dossier refs> \
     --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv \
     --out ../website/data_copies                                                    # +--no-htr sans GPU
+# Codage sur la transcription HTR (three_stage correction, run de la page Codage) :
+#   1) générer le run (réutilise l'HTR de data_copies, ne relance que le LLM — llm.lab) :
+uv run python scripts/correction_htr.py --copies ../website/data_copies \
+    --out /tmp/opencode/htr_correc2015 --concurrency 4
+#   2) réexporter les agrégats de codage (remplace le run VLM dans website/data/) :
+uv run python scripts/coding_metrics.py --base /tmp/opencode/htr_correc2015 \
+    --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv --out ../website/data
+#   3) re-coder l'export local Copies avec les codes HTR :
+uv run python scripts/copies_update_htr.py --out ../website/data_copies \
+    --run /tmp/opencode/htr_correc2015
 # Site des résultats (Quarto ; rend les pages qui rechargent website/data/) :
 uv run quarto render ../website
 ```

@@ -16,9 +16,10 @@ La DEPP veut automatiser la correction des dictées : pour chaque item
 (83 par dictée) et chaque copie, il faut savoir **si l'élève s'est trompé**,
 et de quelle façon. Cette page compare les **codes produits par la
 pipeline** — en mode de codage `correction`, un LLM servi joue le
-**correcteur expert** et renvoie par item un code, une correction et une
-**confiance** — aux **codes experts** du CSV de correction de la dictée
-2015, ligne par ligne (item par item, copie par copie).
+**correcteur expert** à partir de la **transcription HTR** (Kraken + TrOCR)
+et renvoie par item un code, une correction et une **confiance** — aux
+**codes experts** du CSV de correction de la dictée 2015, ligne par ligne
+(item par item, copie par copie).
 
 **Lecture binaire des métriques** : **erreur ⟺ code ≠ « 1 »** — l'absent
 (« 0 ») compte comme erreur, car la faute « mot absent » doit être
@@ -550,8 +551,13 @@ if not PER_ITEM.empty:
         ic_lo = np.array([A.wilson(a, b)[1] for a, b in zip(k, s[denom])])
         ic_hi = np.array([A.wilson(a, b)[2] for a, b in zip(k, s[denom])])
         v = s[taux].to_numpy() * 100
+        # Clip à 0 : v (taux stocké) et l'IC recalculé depuis le comptage
+        # arrondi k peuvent être légèrement incohérents (v hors [ic_lo, ic_hi])
+        # — sinon errorbar lève « xerr must not contain negative values ».
+        xlo = np.clip(v - ic_lo * 100, 0, None)
+        xhi = np.clip(ic_hi * 100 - v, 0, None)
         ax.barh(y, v, color=coul, alpha=0.6, height=0.7)
-        ax.errorbar(v, y, xerr=(v - ic_lo * 100, ic_hi * 100 - v), fmt="none",
+        ax.errorbar(v, y, xerr=(xlo, xhi), fmt="none",
                     ecolor="#555555", capsize=1, lw=0.8)
         ax.set_yticks(y)
         ax.set_yticklabels(s["attendu"].astype(str), fontsize=7)
