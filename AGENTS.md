@@ -26,6 +26,13 @@
 > On déplace un point « En cours » vers « Fait » dès qu'il est terminé, et on
 > date chaque entrée. Le journal est la **trace** du travail : on ne l'efface
 > jamais sans raison ; les entrées anciennes peuvent être condensées/archivées.
+>
+> **Toute demande de l'utilisateur est consignée** : dès réception d'un message
+> qui demande un travail, l'agent l'ajoute au journal (« En cours » s'il le
+> démarre, « Discuté / À faire » sinon) et le déplace vers « Fait » (daté)
+> dès qu'il est terminé. L'utilisateur ne doit **jamais se répéter** : avant
+> d'agir, l'agent consulte le journal pour retrouver l'état des demandes et
+> reprend là où il s'était arrêté.
 
 ### Fait
 - [2026-12-15] Journal d'avancement obligatoire ajouté en tête de AGENTS.md.
@@ -83,6 +90,10 @@
   « xerr must not contain negative values » quand l'IC de Wilson recalculé depuis le
   comptage arrondi ne contient pas le taux stocké → clip à 0 (comme la cellule
   prévalence).
+- [2026-12-16] Règle ajoutée au journal d'avancement : toute demande de
+  l'utilisateur est consignée au journal (« En cours » → « Fait » daté) ;
+  l'agent consulte le journal avant d'agir pour que l'utilisateur ne se
+  répète jamais — commit.
 ### En cours
 - (rien — la matrice, le codage et la page Copies sont complets)
 
