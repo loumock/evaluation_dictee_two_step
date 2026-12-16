@@ -118,12 +118,17 @@
   CER est 0 par construction — le prompt du correcteur contient le texte
   attendu) est replié en détail. `copies_update_htr.py` stocke
   `transcription_elaguee` dans l'export local ; re-rendu Quarto vérifié, push.
+- [2026-12-16] Clé llm.lab stockée dans le Vault Onyxia (`onyxia-kv` →
+  `louisonmocq/llm_lab_api_key`, champ `key`) : écrite et relue via l'API
+  Vault (`VAULT_TOKEN`), valeur vérifiée identique — commit.
 ### En cours
 - (rien — la matrice, le codage HTR élagué et la page Copies sont complets)
 
 ### Discuté / À faire
-- [2026-12-15] Stoker la clé llm.lab dans le Vault Onyxia pour que les prochains
-  runs servis n'aient plus besoin de la clé en dur dans la session.
+- [2026-12-16] Vault `llm_lab_api_key` : la valeur stockée le 2026-12-16 est un
+  JWT de session Onyxia (validité 28 jours — celle-ci expire le 2027-01-13) :
+  à ré-stocker à l'expiration, ou à remplacer par une clé llm.lab permanente
+  si le compte en a une.
 - [2026-12-15] Le « CER du texte corrigé » de la page Codage est à 0 par
   construction (le texte attendu de la grille est dans le prompt du LLM, qui
   peut le copier) : à discuter avec la DEPP (métrique non informative dans ce
@@ -524,6 +529,11 @@ fine-tuning (segmentation + HTR).
 - Python 3.12 recommandé en GPU (kraken/torch ne suivent pas toujours le dernier
   Python).
 - **Modèles servis llm.lab** :
+  - **Clé dans le Vault Onyxia** (`onyxia-kv` → `louisonmocq/llm_lab_api_key`,
+    champ `key`) : relire via l'API avec `VAULT_TOKEN` (`GET /v1/onyxia-kv/
+    data/louisonmocq/llm_lab_api_key`). La valeur stockée le 2026-12-16 est un
+    **JWT de session Onyxia à validité 28 jours** (celle-ci expire le
+    2027-01-13) : ré-stocker à l'expiration, ou clé permanente si disponible.
   - **L'API est servie sous `/api`, plus `/v1`** (vérifié 2026-12-16 :
     `POST /v1/chat/completions` renvoie 405 « Method Not Allowed ») :
     `LLM_BASE_URL=https://llm.lab.sspcloud.fr/api` (le client ajoute
