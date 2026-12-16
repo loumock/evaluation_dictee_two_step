@@ -173,14 +173,19 @@
   (40 copies, llm.lab, `correction_htr.py --grid-scheme complete`) : codes 3/4/5
   émis, agrégats réexportés `website/data/` — **accord 60,2 % / kappa 0,305**
   (vs 58,0 % / 0,301 en simplifiee), export Copies re-codé, site re-rendu.
-### En cours
 - [2026-12-16] **Vérification de la fidélité du LLM de correction** (demande
-  utilisateur) : donner la transcription de référence `reference_vote400` (lecture
-  fidèle du travail réel, sans bruit HTR) au LLM correcteur et comparer ses codes
-  aux codes experts. `scripts/verif_examinateur.py` ; validation 1 copie : accord
-  exact 78,3 % / binaire 83,1 % (vs 58 % binaire sur le run HTR) → l'écart du run
-  réel vient du bruit HTR, pas du codage LLM. Run 40 copies en cours ; enregistrement
-  de toutes les données (run + agrégats) à la fin.
+  utilisateur) : transcription de référence `reference_vote400` (lecture fidèle du
+  travail réel, sans bruit HTR) donnée au LLM correcteur, codes comparés aux codes
+  experts. `scripts/verif_examinateur.py` (llm.lab). **Résultat (40 copies,
+  3320 items) : accord exact 82,7 % (kappa 0,596) / accord binaire 88,9 %
+  (kappa 0,708)** — vs 60,2 % binaire / 0,305 sur le run HTR réel. L'écart du run
+  réel vient surtout du **bruit HTR** ; reste ~11 % de bruit propre du LLM
+  (sur-détection expert `1`→`9/0`, sous-détection grammaticale expert `4`→`1`).
+  Toutes les données sauvegardées S3 (`s3://projet-production-ecrits-depp/
+  verif_examinateur/` : `predictions.jsonl` + `metrics.json`, données d'élève —
+  jamais en Git).
+### En cours
+- (rien)
 
 ### Discuté / À faire
 - [2026-12-16] **Repositionnement des mots intercalés — conclusion de
@@ -326,12 +331,18 @@ evaluation_dictee_two_step/
     │                                 le visionneuse), recalcule
     │                                 accord/effectifs, vide transcription_vlm ;
     │                                 --out <data_copies> --run <dossier run HTR>
-    │   └── repositionnement.py     ← étape 2 du pipeline HTR : repositionne les
+    │   ├── repositionnement.py     ← étape 2 du pipeline HTR : repositionne les
     │                                 mots intercalés (mot isolé + flèche/caret
     │                                 détectée par VLM) dans l'export ; écrit
     │                                 transcription_repositionnee + repositionnements
     │                                 (n'appelle que le VLM, pas d'élagage/correction) ;
     │                                 --copies <data_copies> --model <VLM llm.lab>
+    │   └── verif_examinateur.py    ← vérifie la fidélité du LLM correcteur sur la
+    │                                 transcription de référence (reference_vote400,
+    │                                 sans bruit HTR) : codes LLM vs codes experts
+    │                                 (accord exact/bin, kappa, confusion) ; run +
+    │                                 agrégats sauvegardés S3 (données élève, jamais
+    │                                 Git) ; --copies <data_copies> --out <dossier>
     └── src/evaluation_dictee/
         ├── cli.py             ← point d'entrée `evaluation-dictee` (argparse + interactif)
         ├── config.py          ← RunConfig + résolveur (CLI > YAML > défauts) + approche déduite
