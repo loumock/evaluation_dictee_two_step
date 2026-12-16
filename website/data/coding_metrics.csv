@@ -1,2 +1,2 @@
 run,n_copies,n_items,n_illisible,n_manquants,accord_brut,kappa,rappel,precision,sur_correction,sur_detection,f1_pondere,ece,cer_corrige_strict,cer_corrige_norm,wer_corrige_strict,wer_corrige_norm,vp,fn,fp,vn
-dictee2015_three_stage_correc_qwen3-8-27b_c40,40,3320,0,0,0.5843,0.3046,0.8829,0.3859,0.1171,0.4736,0.6286,0.3792,0.0,0.0,0.0,0.0,739,98,1176,1307
+dictee2015_three_stage_correc_qwen3-8-27b_c40,40,3320,0,0,0.5795,0.3009,0.8829,0.3829,0.1171,0.4797,0.6248,0.381,0.0,0.0,0.0,0.0,739,98,1191,1292

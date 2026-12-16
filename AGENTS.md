@@ -121,15 +121,19 @@
 - [2026-12-16] Clé llm.lab stockée dans le Vault Onyxia (`onyxia-kv` →
   `louisonmocq/llm_lab_api_key`, champ `key`) : écrite et relue via l'API
   Vault (`VAULT_TOKEN`), valeur vérifiée identique — commit.
+- [2026-12-16] Export local Copies (`data_copies`) + agrégats de codage
+  reconstruits après la récréation du workspace (clone neuf, `/tmp` repart à
+  zéro — dossier de travail vote_400 et runs perdus ; l'ancien run HTR n'avait
+  pas été sauvegardé, les agrégats publiés ne sont donc pas reproductibles à
+  l'identique). Chaîne : pool S3 `transcriptions/vote_400` (400 scans + 400
+  refs) → run VLM correction c40 (bootstrap, `correction_dictee2015_c40.yaml`)
+  → `copies_export.py` (Kraken + TrOCR sur T4, 40 copies, ~28 min) →
+  `correction_htr.py` (élagage + correction, 40/40 sans codes vides) →
+  `copies_update_htr.py` → réexport `website/data/` (**accord 58,0 % /
+  kappa 0,301**, vs 58,4 % / 0,305 avant — le LLM est stochastique) →
+  re-rendu, visionneuse fonctionnel — commit.
 ### En cours
-- [2026-12-16] Reconstruction de l'export local Copies (`data_copies`) + réexport
-  des agrégats de codage : le workspace a été recréé (clone neuf, `/tmp`
-  repart à zéro — dossier de travail vote_400 et runs perdus). Chaîne :
-  pool S3 `transcriptions/vote_400` → run VLM correction c40 (bootstrap,
-  `correction_dictee2015_c40.yaml`) → `copies_export.py` (Kraken + TrOCR sur
-  T4) → `correction_htr.py` (élagage + correction LLM) → `copies_update_htr.py`
-  → réexport `website/data/` (les agrégats publiés changent légèrement : le
-  LLM est stochastique, l'ancien run n'était pas sauvegardé) → re-rendu.
+- (rien — la reconstruction de l'export Copies est terminée)
 
 ### Discuté / À faire
 - [2026-12-16] Vault `llm_lab_api_key` : la valeur stockée le 2026-12-16 est un
@@ -519,6 +523,12 @@ fine-tuning (segmentation + HTR).
 
 ## 10. Pièges connus
 
+- **`uv sync --extra X` ébinde le reste de l'environnement** : chaque
+  `uv sync` aligne le venv sur l'ensemble exact des extras demandés — un
+  `uv sync --extra htr` après `--extra website` **retire** ipykernel (le
+  rendu Quarto échoue alors avec « Jupyter is not available in this Python
+  installation »). Toujours synchroniser l'ensemble des extras nécessaires à
+  la séance : `uv sync --extra website --extra htr`.
 - Avertissements Kraken (`Polygonizer failed` en blla, `Too many connected
   components` en legacy) : **non bloquants**, attendus sur l'écriture manuscrite.
 - `s3fs.find()` renvoie des chemins **relatifs à la racine du bucket** (sans
