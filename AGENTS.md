@@ -170,7 +170,11 @@
   (test sans LLM, `test_grammar` 6/6) ; **à régénérer sur les 40 copies**
   (llm.lab) pour refléter sur le site — commit.
 ### En cours
-- (rien)
+- [2026-12-16] Régénération du run `…_correc_qwen3-8-27b_c40` sur les 40
+  copies avec le barème complet (`correction_htr.py --grid-scheme complete`,
+  llm.lab) — validation 1 copie OK (codes 3/4/5 émis). Ensuite : réexport
+  `coding_metrics.py --out ../website/data` + re-codage `copies_update_htr.py`
+  + re-rendu du site.
 
 ### Discuté / À faire
 - [2026-12-16] **Repositionnement des mots intercalés — conclusion de
@@ -217,6 +221,14 @@
   `website/data/` ; requis `--extra website` (voir pièges — `uv sync` ébinde
   les extras). Le site Quarto est la mémoire visible des résultats ; l'ouvrir
   au démarrage ancre l'état avant tout travail de la session.
+
+## ⏱️ Commandes longues / runs
+
+- **Informer l'utilisateur continuement** de l'état d'avancée d'un run long
+  (pas de silence jusqu'à la fin) : relire le log périodiquement (timer
+  `automation` ~60 s) et reporter la dernière ligne de progression en une
+  ligne ; arrêter le timer quand le run est terminé et enchaîner le
+  post-traitement.
 
 ---
 
