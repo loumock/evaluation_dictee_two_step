@@ -5,14 +5,22 @@ correction LLM (codes experts + texte corrigé + confiance) appliquée à la
 transcription **HTR** (Kraken ``blla_default`` + TrOCR ``trocr-large-fr``)
 des 40 copies de la dictée 2015.
 
+Pipeline : ``Kraken → TrOCR → LLM élagage → LLM correcteur``. L'élagage
+(:func:`evaluation_dictee.models.coding.clean_transcript_with_llm`) retire du
+texte HTR les parties **parasites** (en-têtes imprimés « Dictée » /
+« Situation X », mentions institutionnelles, nom / date, bruit OCR) : le
+correcteur code ensuite **à partir de la transcription élaguée**, sans être
+brouillé par le parasite. La transcription brute HTR est conservée dans le
+record (champ ``transcription``), l'élaguée en ``transcription_elaguee``.
+
 Pourquoi ce script : le run de correction ``three_stage`` canonique est
 ``Kraken → TrOCR → LLM correcteur``. La transcription HTR est **déterministe**
 (même preset Kraken + même modèle TrOCR + mêmes scans) et déjà calculée dans
 l'export local de la page « Copies » (``website/data_copies/copy_*.json``,
 champ ``transcription_htr``) — elle y est construite exactement comme dans le
 pipeline (``"\n".join(lignes)``). Ce script la **réutilise** et ne relance que
-l'étape stochastique (la correction LLM) : pas de GPU, pas de reconstruction
-des scans.
+les étapes stochastiques (élagage + correction LLM) : pas de GPU, pas de
+reconstruction des scans.
 
 Usage (depuis ``evaluation/`` ; nécessite llm.lab : ``LLM_BASE_URL`` +
 ``LLM_API_KEY``) :
@@ -38,7 +46,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from evaluation_dictee.models.coding import correct_with_llm, normalize_grid
+from evaluation_dictee.metrics import error_rate, norm_tolerant
+from evaluation_dictee.models.coding import (
+    clean_transcript_with_llm,
+    correct_with_llm,
+    normalize_grid,
+)
 from evaluation_dictee.models.vision import ServedVisionModel
 
 #: Nom du run produit (convention : approche + modèle de correction + taille
@@ -48,9 +61,12 @@ RUN_NAME = "dictee2015_three_stage_correc_qwen3-8-27b_c40"
 #: Config résolue, sauvegardée à côté du JSONL (invariant : un run reproductible
 #: à partir de sa seule config).
 CONFIG_RESOLUE = """\
-# Run de correction three_stage dictée 2015 (HTR → LLM correcteur expert).
+# Run de correction three_stage dictée 2015 (HTR → LLM élagage → LLM correcteur).
 # Généré par scripts/correction_htr.py : la transcription HTR est réutilisée
-# depuis l'export local (déterministe), seule la correction LLM est relancée.
+# depuis l'export local (déterministe), seuls l'élagage et la correction LLM
+# sont relancés. L'élagage retire les parties parasites (en-têtes imprimés,
+# mentions institutionnelles, bruit OCR) ; le correcteur code à partir de la
+# transcription élaguée (conservée dans le record, champ transcription_elaguee).
 approach: three_stage
 dataset: dictee-2015
 segmentation:
@@ -147,6 +163,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[correction-htr] {len(paires)} copies avec transcription HTR")
 
     grid = normalize_grid(json.loads(args.grille.read_text(encoding="utf-8")))
+    # Texte attendu de la dictée (grille), normalisation tolérante : sert de
+    # référence pour la garde-fou anti-hallucination de l'élagage.
+    ref_t = norm_tolerant(grid.get("reference_text", ""))
     model = ServedVisionModel(args.model)
 
     runs_dir = args.out / "runs"
@@ -154,11 +173,40 @@ def main(argv: list[str] | None = None) -> int:
     pred_path = runs_dir / f"{RUN_NAME}_predictions.jsonl"
 
     def _corriger(copy_id: str, transcription: str) -> dict:
-        """Correction d'une copie (1 retry en cas d'échec), retourne le record."""
+        """Correction d'une copie (1 retry en cas d'échec), retourne le record.
+
+        Pipeline par copie : élagage LLM (retirer les parties parasites de la
+        transcription HTR) puis correction LLM **sur la transcription élaguée**.
+        La transcription brute est conservée (``transcription``), l'élaguée en
+        ``transcription_elaguee`` — la correction porte sur l'élaguée.
+        """
         for essai in (1, 2):
             try:
-                coding = correct_with_llm(model, transcription, grid)
-                return {"id": copy_id, "transcription": transcription, "coding": coding}
+                elaguee = clean_transcript_with_llm(model, transcription)
+                # Garde-fou anti-amputation : la sortie élaguée doit rester
+                # proche du texte attendu de la grille (CER tolérant < 0.6).
+                # Sinon le LLM a trop supprimé (ex. ne garde que le titre
+                # « Dictée », CER ≈ 0.98) et on retombe sur la transcription
+                # brute plutôt que de coder un texte amputé. (La réécriture /
+                # l'hallucination est déjà bloquée par la fidélité par
+                # sous-suite de mots, dans clean_transcript_with_llm ; une
+                # comparaison *relative* élaguée/brute serait ici trompeuse :
+                # sur une copie dont la brute est noyée de bruit OCR, le bruit
+                # abaisse artificiellement le CER de la brute.)
+                if error_rate(ref_t, norm_tolerant(elaguee)) > 0.6:
+                    print(
+                        f"[correction-htr] {copy_id} élagage trop éloigné du texte "
+                        "attendu (CER > 0.6) → on retombe sur la transcription brute",
+                        file=sys.stderr,
+                    )
+                    elaguee = transcription
+                coding = correct_with_llm(model, elaguee, grid)
+                return {
+                    "id": copy_id,
+                    "transcription": transcription,
+                    "transcription_elaguee": elaguee,
+                    "coding": coding,
+                }
             except Exception as exc:  # noqa: BLE001 — loguer et réessayer une fois.
                 print(
                     f"[correction-htr] {copy_id} essai {essai} échec : {exc}",
@@ -168,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         return {
             "id": copy_id,
             "transcription": transcription,
+            "transcription_elaguee": transcription,
             "coding": {"kind": "items", "codes": [], "convention": "expert"},
         }
 

@@ -17,9 +17,12 @@ La DEPP veut automatiser la correction des dictées : pour chaque item
 et de quelle façon. Cette page compare les **codes produits par la
 pipeline** — en mode de codage `correction`, un LLM servi joue le
 **correcteur expert** à partir de la **transcription HTR** (Kraken + TrOCR)
-et renvoie par item un code, une correction et une **confiance** — aux
-**codes experts** du CSV de correction de la dictée 2015, ligne par ligne
-(item par item, copie par copie).
+**élaguée** d'un premier passage LLM (retirée des parties parasites : en-têtes
+imprimés « Dictée » / « Situation X », mentions institutionnelles, bruit OCR —
+les fautes de l'élève y sont conservées telles quelles), et renvoie par item
+un code, une correction et une **confiance** — aux **codes experts** du CSV de
+correction de la dictée 2015, ligne par ligne (item par item, copie par
+copie).
 
 **Lecture binaire des métriques** : **erreur ⟺ code ≠ « 1 »** — l'absent
 (« 0 ») compte comme erreur, car la faute « mot absent » doit être

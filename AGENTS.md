@@ -94,8 +94,26 @@
   l'utilisateur est consignée au journal (« En cours » → « Fait » daté) ;
   l'agent consulte le journal avant d'agir pour que l'utilisateur ne se
   répète jamais — commit.
+- [2026-12-16] Pipeline HTR : **élagage LLM des parties parasites** de la
+  transcription HTR (en-têtes imprimés « Dictée » / « Situation X »,
+  mentions institutionnelles, nom/date, bruit OCR) **avant** le codage.
+  `clean_transcript_with_llm` (`models/coding.py`) : prompt d'extraction (le
+  LLM ne fait que supprimer des lignes) + **garde-fou de fidélité par
+  sous-suite de mots** (la sortie doit être une sous-suite des mots de la
+  brute, seuil 0.95 — sinon retombée sur la brute : bloque les hallucinations
+  et les « corrections » de fautes par le LLM) ; `correction_htr.py` : 2e
+  **garde-fou CER < 0.6** vs grille (sinon retombée : bloque la
+  sur-amputation, ex. « Dictée » seule). Le record du run porte
+  `transcription` (brute HTR) + `transcription_elaguee` ; le correcteur code
+  sur l'élaguée. Run 40 copies : 39/40 élaguées, 1 retombée — **accord 58,4 %
+  / kappa 0,305** (vs 57,8 % / 0,294 sans élagage — gain modeste, le bruit
+  HTR reste le facteur limitant). Agrégats réexportés `website/data/`, export
+  Copies re-codé, pages Codage/Copies + label du run à jour, rendu Quarto
+  vérifié. Au passage : llm.lab servait l'API sous `/v1`, c'est désormais
+  **`/api`** (405 sur `/v1`) — `.env.example` + docstring `vision.py` mis à
+  jour, piège consigné section 10 — commit.
 ### En cours
-- (rien — la matrice, le codage et la page Copies sont complets)
+- (rien — la matrice, le codage HTR élagué et la page Copies sont complets)
 
 ### Discuté / À faire
 - [2026-12-15] Stoker la clé llm.lab dans le Vault Onyxia pour que les prochains
@@ -177,10 +195,14 @@ evaluation_dictee_two_step/
     │   │                             --base <run correction> --scans <…> --experts <CSV>
     │   │                             --out ../website/data_copies [--no-htr]
     │   ├── correction_htr.py       ← run de correction three_stage (HTR → LLM
-    │   │                             correcteur) sur les 40 copies : réutilise la
-    │   │                             transcription HTR déterministe de l'export
-    │   │                             data_copies (pas de GPU/scans), ne relance que
-    │   │                             le LLM. → <out>/runs/<run>_predictions.jsonl
+    │   │                             élagage → LLM correcteur) sur les 40 copies :
+    │   │                             réutilise la transcription HTR déterministe de
+    │   │                             l'export data_copies (pas de GPU/scans), ne
+    │   │                             relance que les 2 étapes LLM. L'élagage retire
+    │   │                             les parties parasites (en-têtes imprimés, bruit
+    │   │                             OCR) avant codage ; garde-fous anti-hallucination
+    │   │                             (fidélité par sous-suite de mots + CER < 0.6
+    │   │                             vs grille). → <out>/runs/<run>_predictions.jsonl
     │   │                             (llm.lab : LLM_BASE_URL + LLM_API_KEY)
     │   └── copies_update_htr.py    ← re-code l'export LOCAL Copies (data_copies)
     │                                 avec un run HTR : code_modele/correction/
@@ -251,7 +273,8 @@ uv run python scripts/copies_export.py --base <dossier run de correction> \
     --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv \
     --out ../website/data_copies                                                    # +--no-htr sans GPU
 # Codage sur la transcription HTR (three_stage correction, run de la page Codage) :
-#   1) générer le run (réutilise l'HTR de data_copies, ne relance que le LLM — llm.lab) :
+#   1) générer le run (réutilise l'HTR de data_copies, ne relance que les étapes
+#      LLM : élagage des parties parasites + correction — llm.lab) :
 uv run python scripts/correction_htr.py --copies ../website/data_copies \
     --out /tmp/opencode/htr_correc2015 --concurrency 4
 #   2) réexporter les agrégats de codage (remplace le run VLM dans website/data/) :
@@ -492,11 +515,16 @@ fine-tuning (segmentation + HTR).
   (C_INCLUDE_PATH vers un Python.h uv-managé ; endpoint S3).
 - Python 3.12 recommandé en GPU (kraken/torch ne suivent pas toujours le dernier
   Python).
-- **Modèles servis llm.lab (vérifié 2026-12-15)** :
-  - `qwen3-vl` est **liste dans le catalogue** (`/api/models`) mais le routeur
-    renvoie **404 « model not found »** : l'entrée est périmée. VLM de service :
-    `gemma4-26b-moe` (réponse directe, sans chaîne de raisonnement — les modèles
-    reasoning risquent de « corriger » les fautes des élèves, interdit).
+- **Modèles servis llm.lab** :
+  - **L'API est servie sous `/api`, plus `/v1`** (vérifié 2026-12-16 :
+    `POST /v1/chat/completions` renvoie 405 « Method Not Allowed ») :
+    `LLM_BASE_URL=https://llm.lab.sspcloud.fr/api` (le client ajoute
+    `/chat/completions` ; le catalogue est à `GET /api/models`).
+  - (vérifié 2026-12-15) `qwen3-vl` est **liste dans le catalogue** mais le
+    routeur renvoie **404 « model not found »** : l'entrée est périmée. VLM de
+    service : `gemma4-26b-moe` (réponse directe, sans chaîne de raisonnement —
+    les modèles reasoning risquent de « corriger » les fautes des élèves,
+    interdit).
   - Les modèles **reasoning** (`qwen3-8-27b`, `qwen4-35b-moe`) mettent leur
     raisonnement dans `reasoning_content` ; s'il épuise `max_tokens`,
     `content` renvoie **null**. `ServedVisionModel._chat` envoie donc

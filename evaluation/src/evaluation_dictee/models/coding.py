@@ -379,6 +379,74 @@ def correct_with_llm(model, transcription: str, grid: dict) -> dict:
     return out
 
 
+def clean_transcript_with_llm(model, transcription: str) -> str:
+    """Élague une transcription de copie : ne garde que le texte de la dictée.
+
+    La transcription d'une copie entière (HTR ligne à ligne concaténées, ou
+    VLM) contient, outre le texte de la dictée écrit par l'élève, du contenu
+    **parasite** : en-têtes imprimés (« Dictée », « Situation X »), mentions
+    institutionnelles (Ministère, DEPP), nom / prénom / date, numéros de page
+    et bruit de reconnaissance (guillemets vides, tirets isolés, codes
+    inintelligibles). Cette fonction demande à un LLM servi de ne renvoyer que
+    le texte de la dictée, dans l'ordre d'écriture, **sans corriger aucune
+    faute de l'élève** (invariant : la transcription n'est jamais corrigée).
+    L'élagage améliore le codage aval, qui n'est plus brouillé par le parasite.
+
+    Args:
+        model: instance avec un ``_chat(messages, ...)`` (ServedVisionModel
+            ou équivalent texte).
+        transcription: transcription complète de la copie (parasite inclus).
+
+    Returns:
+        Le texte de la dictée seul (fautes de l'élève conservées).
+
+    Note:
+        Les LLM peuvent **halluciner** ou « corriger » au lieu d'extraire
+        (observé sur qwen3-8-27b : texte modèle inventé, ou dictée réécrite en
+        orthographe correcte dès que le texte attendu était fourni au prompt).
+        Deux garde-fous déterministes retombent sur la transcription d'origine
+        : (1) réponse vide ; (2) **fidélité par sous-suite de mots** — la
+        sortie ne fait que supprimer des lignes, ses mots doivent donc former
+        une sous-suite (dans l'ordre) des mots de l'entrée (seuil 0,95) ; un
+        mot réécrit/corrigé n'y figure pas. L'appelant peut ajouter un
+        contrôle sur le CER contre le texte attendu de la grille (voir
+        ``scripts/correction_htr.py``).
+    """
+    prompt = (
+        "TRANSCRIPTION OCR D'UNE COPIE D'ÉLÈVE :\n"
+        "---\n"
+        f"{transcription}\n"
+        "---\n"
+        "Cette transcription contient deux types de contenu :\n"
+        "- le texte de la dictée manuscrite rédigée par l'élève (le contenu "
+        "principal, avec ses fautes d'orthographe) ;\n"
+        "- du contenu sans rapport avec la dictée : titres imprimés (« Dictée », "
+        "« Situation X »), mentions (Ministère, DEPP), nom, prénom, date, "
+        "numéros, et lignes de bruit (guillemets vides, tirets, codes "
+        "inintelligibles).\n"
+        "Renvoie le texte de la dictée rédigé par l'élève, ligne par ligne, "
+        "dans l'ordre, tel quel.\n"
+        "Interdits : ne corrige aucune faute, n'ajoute ni retires de mot, "
+        "n'invente rien, ne réponds pas par un titre.\n"
+        "Réponds par le texte seul."
+    )
+    raw = model._chat([{"role": "user", "content": prompt}], max_tokens=2048)
+    cleaned = raw.strip()
+    if not cleaned:
+        return transcription
+    # Garde-fou de fidélité : l'élagage ne fait que *supprimer* du texte, il ne
+    # réécrit rien. Les mots de la sortie doivent donc former une sous-suite
+    # (dans l'ordre) des mots de l'entrée — sinon le LLM a « corrigé » ou
+    # réécrit des fautes de l'élève, ce qui efface la matière à coder
+    # (invariant : la transcription n'est jamais corrigée).
+    entree, sortie = transcription.split(), cleaned.split()
+    it = iter(entree)
+    ratio = sum(1 for w in sortie if w in it) / max(len(sortie), 1)
+    if ratio < 0.95:
+        return transcription
+    return cleaned
+
+
 # ----------------------------------------------------------------------
 # Fabrique
 # ----------------------------------------------------------------------

@@ -8,7 +8,8 @@ Seuls les appels vont au service interne llm.lab ; les copies (écritures
 d'élèves) ne quittent jamais le SSP Cloud.
 
 Nécessite dans l'environnement :
-    LLM_BASE_URL  — URL de base de l'API (ex. https://llm.lab.sspcloud.fr/v1)
+    LLM_BASE_URL  — URL de base de l'API (ex. https://llm.lab.sspcloud.fr/api ;
+                    le chemin /chat/completions y est ajouté)
     LLM_API_KEY   — clé d'API
 """
 
