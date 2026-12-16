@@ -122,7 +122,14 @@
   `louisonmocq/llm_lab_api_key`, champ `key`) : écrite et relue via l'API
   Vault (`VAULT_TOKEN`), valeur vérifiée identique — commit.
 ### En cours
-- (rien — la matrice, le codage HTR élagué et la page Copies sont complets)
+- [2026-12-16] Reconstruction de l'export local Copies (`data_copies`) + réexport
+  des agrégats de codage : le workspace a été recréé (clone neuf, `/tmp`
+  repart à zéro — dossier de travail vote_400 et runs perdus). Chaîne :
+  pool S3 `transcriptions/vote_400` → run VLM correction c40 (bootstrap,
+  `correction_dictee2015_c40.yaml`) → `copies_export.py` (Kraken + TrOCR sur
+  T4) → `correction_htr.py` (élagage + correction LLM) → `copies_update_htr.py`
+  → réexport `website/data/` (les agrégats publiés changent légèrement : le
+  LLM est stochastique, l'ancien run n'était pas sauvegardé) → re-rendu.
 
 ### Discuté / À faire
 - [2026-12-16] Vault `llm_lab_api_key` : la valeur stockée le 2026-12-16 est un
