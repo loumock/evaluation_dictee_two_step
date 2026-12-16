@@ -60,13 +60,14 @@ RUN_NAME = "dictee2015_three_stage_correc_qwen3-8-27b_c40"
 
 #: Config résolue, sauvegardée à côté du JSONL (invariant : un run reproductible
 #: à partir de sa seule config).
-CONFIG_RESOLUE = """\
+CONFIG_TEMPLATE = """\
 # Run de correction three_stage dictée 2015 (HTR → LLM élagage → LLM correcteur).
 # Généré par scripts/correction_htr.py : la transcription HTR est réutilisée
 # depuis l'export local (déterministe), seuls l'élagage et la correction LLM
 # sont relancés. L'élagage retire les parties parasites (en-têtes imprimés,
 # mentions institutionnelles, bruit OCR) ; le correcteur code à partir de la
-# transcription élaguée (conservée dans le record, champ transcription_elaguee).
+# transcription élaguée (conservée dans le record, champ transcription_elaguee)
+# selon le barème de la grille (``grid.scheme`` ci-dessous).
 approach: three_stage
 dataset: dictee-2015
 segmentation:
@@ -78,7 +79,7 @@ coding:
   mode: correction
   model: qwen3-8-27b
 grid:
-  scheme: simplifiee
+  scheme: {scheme}
 data:
   limit: 40
   seed: 0
@@ -139,6 +140,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Grille JSON normalisée (défaut : configs/grille_dictee_2015.json).",
     )
     parser.add_argument(
+        "--grid-scheme",
+        default="complete",
+        choices=["complete", "simplifiee"],
+        help="Schéma de codes du correcteur : complete = barème DEPP complet "
+        "1/3/4/5/9/0 (défaut — codes experts), simplifiee = 1/9/0.",
+    )
+    parser.add_argument(
         "--model",
         default="qwen3-8-27b",
         help="Nom du LLM correcteur servi par llm.lab (défaut : qwen3-8-27b).",
@@ -163,6 +171,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[correction-htr] {len(paires)} copies avec transcription HTR")
 
     grid = normalize_grid(json.loads(args.grille.read_text(encoding="utf-8")))
+    # Le schéma de la config commande le vocabulaire du prompt LLM et les codes
+    # attendus (mêmes règles que ``runner._grid``). Par défaut : barème DEPP
+    # complet 1/3/4/5/9/0 — sinon le correcteur retombe sur le défaut
+    # ``simplifiee`` (1/9/0) et n'émet jamais 3/4/5.
+    grid["scheme"] = args.grid_scheme
     # Texte attendu de la dictée (grille), normalisation tolérante : sert de
     # référence pour la garde-fou anti-hallucination de l'élagage.
     ref_t = norm_tolerant(grid.get("reference_text", ""))
@@ -243,7 +256,9 @@ def main(argv: list[str] | None = None) -> int:
         for copy_id in sorted(results):
             out.write(json.dumps(results[copy_id], ensure_ascii=False) + "\n")
 
-    (runs_dir / f"{RUN_NAME}_config.yaml").write_text(CONFIG_RESOLUE, encoding="utf-8")
+    (runs_dir / f"{RUN_NAME}_config.yaml").write_text(
+        CONFIG_TEMPLATE.format(scheme=args.grid_scheme), encoding="utf-8"
+    )
     print(
         f"[correction-htr] écrit {pred_path} ({n_ok} codes, {n_vide} vides, "
         f"t={time.perf_counter() - t0:.0f}s)"

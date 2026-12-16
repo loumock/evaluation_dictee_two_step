@@ -159,6 +159,16 @@
   session ») : ouvrir le site en prévisualisation au démarrage de chaque
   session (`uv run quarto preview ../website`) pour ancrer l'état courant des
   résultats avant d'agir — commit.
+- [2026-12-16] Correction sur le **barème DEPP complet** (demande utilisateur) :
+  le correcteur code désormais en `complete` 1/3/4/5/9/0 (défaut de
+  `correction_htr.py`, flag `--grid-scheme`) au lieu de `simplifiee` 1/9/0 —
+  les fautes connues de la grille sont transmises au LLM **avec leur code**
+  (lexicale 3 / grammaticale 4 / les deux 5) et le prompt le précise. Cause du
+  défaut : `correction_htr.py` contournait le runner et n'injectait pas
+  `grid["scheme"]` → le correcteur retombait sur le défaut `simplifiee` et
+  n'émettait jamais 3/4/5 (alors que les experts 3/4/5). Code validé localement
+  (test sans LLM, `test_grammar` 6/6) ; **à régénérer sur les 40 copies**
+  (llm.lab) pour refléter sur le site — commit.
 ### En cours
 - (rien)
 
@@ -372,7 +382,9 @@ uv run python scripts/copies_export.py --base <dossier run de correction> \
     --out ../website/data_copies                                                    # +--no-htr sans GPU
 # Codage sur la transcription HTR (three_stage correction, run de la page Codage) :
 #   1) générer le run (réutilise l'HTR de data_copies, ne relance que les étapes
-#      LLM : élagage des parties parasites + correction — llm.lab) :
+#      LLM : élagage des parties parasites + correction — llm.lab). Le codage est
+#      sur le barème DEPP **complet** 1/3/4/5/9/0 par défaut (`--grid-scheme
+#      complete`, défaut ; `simplifiee` = 1/9/0) :
 uv run python scripts/correction_htr.py --copies ../website/data_copies \
     --out /tmp/opencode/htr_correc2015 --concurrency 4
 #   2) réexporter les agrégats de codage (remplace le run VLM dans website/data/) :
@@ -614,6 +626,12 @@ fine-tuning (segmentation + HTR).
      (grille) — le visionneuse les montre **à chaque étape**. Le codage officiel
      porte (pour l'instant) sur l'élaguée ; le repositionnement est une étape
      visible/validable (à brancher sur le codage une fois validé).
+  - **Le correcteur code sur le barème DEPP complet 1/3/4/5/9/0** (scheme
+    `complete`, défaut de `correction_htr.py`) : les fautes connues de la grille
+    sont transmises au LLM **avec leur code** (lexicale 3 / grammaticale 4 / les
+    deux 5) — sinon tout s'aplatissait en 9 (scheme `simplifiee` 1/9/0, mal
+    aligné sur les codes experts 3/4/5). `runner._grid` et `correction_htr.py`
+    injectent `grid["scheme"]` (le premier depuis `cfg.grid_scheme`).
 
 ## 10. Pièges connus
 

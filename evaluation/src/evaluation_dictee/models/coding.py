@@ -265,13 +265,23 @@ _CODES_PROMPT = {
 
 
 def _grille_compacte(grid: dict) -> list[dict]:
-    """Forme compacte de la grille pour le prompt (une entrée par item)."""
+    """Forme compacte de la grille pour le prompt (une entrée par item).
+
+    Les fautes connues portent leur **code de barème** (``3``/``4``/``5``) :
+    au schéma complet, le correcteur les réutilise tels quels quand l'élève a
+    écrit la forme. Sans ce code, le LLM ne saurait pas distinguer une erreur
+    lexicale d'une erreur grammaticale et tout s'aplatirait en ``9``.
+    """
     out = []
     for it in grid.get("items", []):
         entry: dict = {"id": it.get("id"), "mot": it.get("mot", "")}
         if it.get("type", "mot") != "mot":
             entry["type"] = it["type"]
-        fautes = [f.get("forme") for f in it.get("fautes", []) if f.get("forme")]
+        fautes = [
+            {"forme": f["forme"], "code": f.get("code")}
+            for f in it.get("fautes", [])
+            if f.get("forme")
+        ]
         if fautes:
             entry["fautes_connues"] = fautes
         out.append(entry)
@@ -315,6 +325,9 @@ def correct_with_llm(model, transcription: str, grid: dict) -> dict:
         "item (en gérant les omissions et les éventuels décalages de la "
         "transcription), puis renvoie :\n"
         '- "code" : le code d\'évaluation, parmi :\n' + vocab + "\n"
+        "La grille liste pour chaque item ses « fautes_connues » : formes "
+        "d'erreurs connues de la grille, chacune avec son code. Si l'élève a "
+        "écrit l'une de ces formes, attribue-lui exactement ce code.\n"
         "- \"correction\" : la forme correcte de l'item (le mot tel qu'il doit être "
         "écrit, d'après la grille) ;\n"
         '- "confidence" : ta confiance dans ce code, un nombre entre 0 et 1.\n'
