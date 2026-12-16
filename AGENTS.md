@@ -138,7 +138,32 @@
   la restauration est désormais une commande au lieu d'une reconstruction
   complète de ~1 h — commit.
 ### En cours
-- (rien — la reconstruction de l'export Copies est terminée)
+- (rien)
+
+### Discuté / À faire
+- [2026-12-16] **Repositionnement des mots intercalés — conclusion de
+  l'expérience : le LLM d'élaguage n'est pas fiable pour ça.** Les élèves
+  mettent parfois un mot oublié sur une ligne à part (flèche vers sa place,
+  invisible par le HTR). Ex. copy `dictee_2015_0014` : « Héronon » = orthographe
+  de l'élève de « retrouvé », à placer entre « encore » et « leurs » (l'item
+  « retrouvé » est codé absent (0) au lieu de erreur (4) expert). A/B/C sur le
+  cas réel (`/tmp/opencode/elagage_exp/`) :
+  - **A (texte seul, prompt actuel)** : le mot reste sur sa ligne — pas de
+    repositionnement. Sur les 40 copies : 37 sans déplacement, **3 réécritures
+    complètes bloquées par le garde-fou multisous-ensemble** (le LLM « corrige »
+    dès qu'on l'autorise à déplacer).
+  - **B (+ texte attendu de la grille)** : toujours pas de déplacement.
+  - **C (+ correspondance et position données explicitement)** : il déplace le
+    mot mais **une case trop tard** (après « leurs » au lieu de avant) et **lâche
+    la tâche principale** (laisse « Situation 9 » / « Dictée »).
+  **Pourquoi** : le LLM ne sait pas faire le pont entre le jeton OCR
+  illisible (« Héronon ») et le mot attendu (« retrouvé ») — distance
+  d'édition trop grande, le jeton ne ressemble à rien — et son ancrage
+  positionnel est imprécis. Le signal utile (mot sur ligne seule = intercalé +
+  quel mot manque selon la grille) se prêterait à un **repositionnement
+  déterministe** (mot isolé + exactement un mot attendu manquant entre deux
+  ancrages proches → déplacer), plus robuste qu'un LLM ; à évaluer sur les
+  40 copies. Scripts jetables dans `/tmp/opencode/elagage_exp/`.
 
 ### Discuté / À faire
 - [2026-12-16] Vault `llm_lab_api_key` : la valeur stockée le 2026-12-16 est un
