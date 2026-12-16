@@ -138,7 +138,21 @@
   la restauration est désormais une commande au lieu d'une reconstruction
   complète de ~1 h — commit.
 ### En cours
-- (rien)
+- [2026-12-16] **Pipeline HTR en deux étapes + transcriptions à chaque étape
+  sur le site** (demande utilisateur). Étape 2 = **repositionnement des mots
+  intercalés** : le VLM détecte la flèche / le caret (signal visuel, invisible
+  par le HTR texte) autour d'un mot isolé et donne la cible ; le **déplacement
+  est déterministe** (mot inséré juste avant la cible dans l'élagué), garde-fou
+  **multiset** (aucun mot créé/supprimé/corrigé). Implémenté :
+  `models/reposition.py` (`repositionner_mots_intercales`) +
+  `scripts/repositionnement.py` (post-traitement de l'export, n'appelle que le
+  VLM sur les mots isolés, écrit `transcription_repositionnee` +
+  `repositionnements` dans chaque `copy_*.json`). Cas cible `0014` « Héronon »
+  validé : déplacé juste avant « leurs » (emplacement du « retrouvé » manquant).
+  Le visionneuse (`_vueur_copies.html`) affiche désormais les transcriptions à
+  **chaque étape** : 1·HTR brute → 2·Élagage → 3·Repositionnement (chips des
+  mots déplacés) → Référence·Texte attendu. En cours : repositionnement des
+  40 copies (appels VLM) + re-rendu.
 
 ### Discuté / À faire
 - [2026-12-16] **Repositionnement des mots intercalés — conclusion de
@@ -258,13 +272,19 @@ evaluation_dictee_two_step/
     │   │                             (fidélité par sous-suite de mots + CER < 0.6
     │   │                             vs grille). → <out>/runs/<run>_predictions.jsonl
     │   │                             (llm.lab : LLM_BASE_URL + LLM_API_KEY)
-    │   └── copies_update_htr.py    ← re-code l'export LOCAL Copies (data_copies)
+    │   ├── copies_update_htr.py    ← re-code l'export LOCAL Copies (data_copies)
     │                                 avec un run HTR : code_modele/correction/
     │                                 confiance/texte_corrige → run HTR,
     │                                 transcription_elaguee → run HTR (vue dans
     │                                 le visionneuse), recalcule
     │                                 accord/effectifs, vide transcription_vlm ;
     │                                 --out <data_copies> --run <dossier run HTR>
+    │   └── repositionnement.py     ← étape 2 du pipeline HTR : repositionne les
+    │                                 mots intercalés (mot isolé + flèche/caret
+    │                                 détectée par VLM) dans l'export ; écrit
+    │                                 transcription_repositionnee + repositionnements
+    │                                 (n'appelle que le VLM, pas d'élagage/correction) ;
+    │                                 --copies <data_copies> --model <VLM llm.lab>
     └── src/evaluation_dictee/
         ├── cli.py             ← point d'entrée `evaluation-dictee` (argparse + interactif)
         ├── config.py          ← RunConfig + résolveur (CLI > YAML > défauts) + approche déduite
@@ -281,6 +301,9 @@ evaluation_dictee_two_step/
         │   ├── vision.py      ← ServedVisionModel (API OpenAI-compatible, stdlib)
         │   ├── coding.py      ← codage alignment / llm / hybrid / correction
         │   │                     + normalize_grid (grille officielle DEPP → interne)
+        │   ├── reposition.py  ← étape 2 : repositionnement des mots intercalés
+        │   │                     (mot isolé + flèche/caret détectée par VLM,
+        │   │                     déplacement déterministe, garde-fou multiset)
         │   └── grammar.py     ← GectorClassifier (GECToR Proofbird, ONNX/CPU, extra
         │                         `grammar`) + complete_grid (grille en convention
         │                         experts 1/3/4/5/9/0, modèle `gector-bert-fr`) + load_grid
@@ -339,6 +362,11 @@ uv run python scripts/coding_metrics.py --base /tmp/opencode/htr_correc2015 \
 #   3) re-coder l'export local Copies avec les codes HTR :
 uv run python scripts/copies_update_htr.py --out ../website/data_copies \
     --run /tmp/opencode/htr_correc2015
+#   4) étape 2 : repositionner les mots intercalés (mot isolé + flèche/caret
+#      détectée par VLM) — écrit transcription_repositionnee + repositionnements
+#      dans l'export (le visionneuse montre les transcriptions à chaque étape) :
+uv run python scripts/repositionnement.py --copies ../website/data_copies \
+    --model gemma4-26b-moe --concurrency 4
 # Sauvegarde / restauration de l'export Copies (données d'élève : S3 seulement,
 # jamais Git) — après chaque réexport, et au réveil d'un workspace neuf :
 uv run python -c "import fsspec,os; fs=fsspec.filesystem('s3'); [fs.put(os.path.join(r,f), 's3://projet-production-ecrits-depp/data_copies/'+os.path.relpath(os.path.join(r,f), '../website/data_copies')) for r,_,fs_ in os.walk('../website/data_copies') for f in fs_]"   # → S3
@@ -556,6 +584,17 @@ fine-tuning (segmentation + HTR).
   `data.load_expert_codes` (format **large** 2015 : index;image;item1;… ou
   **long** 2021 : `dictee;num_item;corrige`) ; la copie est identifiée par la
   **tige** du nom d'image (extension retirée), comme les scans.
+- **Pipeline HTR en deux étapes** (page Copies / run `…_correc_qwen3-8-27b_c40`) :
+  1. **élagage** (`clean_transcript_with_llm`, supprimatif, sous-suite) →
+     `transcription_elaguee` ; 2. **repositionnement**
+     (`reposition.py`, `scripts/repositionnement.py`) → `transcription_repositionnee`
+     + `repositionnements` (mot isolé + flèche/caret détectée par VLM, déplacement
+     déterministe juste avant la cible, garde-fou multiset). Les champs de
+     l'export local `copy_*.json` : `transcription_htr` (brute, parasite inclus),
+     `transcription_elaguee`, `transcription_repositionnee`, `reference_texte`
+     (grille) — le visionneuse les montre **à chaque étape**. Le codage officiel
+     porte (pour l'instant) sur l'élaguée ; le repositionnement est une étape
+     visible/validable (à brancher sur le codage une fois validé).
 
 ## 10. Pièges connus
 

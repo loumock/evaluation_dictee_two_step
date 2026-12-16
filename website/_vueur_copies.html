@@ -57,17 +57,24 @@
       </div>
 
       <div class="card mt-3">
-        <div class="card-header py-1 fw-bold">Textes</div>
+        <div class="card-header py-1 fw-bold">Transcription à chaque étape <span class="text-muted fw-normal">(pipeline : HTR brute → élagage → repositionnement → texte attendu)</span></div>
         <div class="card-body p-2">
-          <div class="row g-2">
-            <div class="col-md-6">
-              <div class="fw-bold small">Transcription HTR élaguée (LLM) — texte de la dictée, parasite retiré, fautes de l'élève conservées</div>
-              <pre id="transcriptionElaguee" class="small" style="white-space:pre-wrap;background:#f6f8fa;padding:.5rem;border-radius:.375rem;"></pre>
-            </div>
-            <div class="col-md-6">
-              <div class="fw-bold small">Texte attendu (grille)</div>
-              <pre id="texteAttendu" class="small" style="white-space:pre-wrap;background:#f6f8fa;padding:.5rem;border-radius:.375rem;"></pre>
-            </div>
+          <div class="mb-2">
+            <div class="fw-bold small">1 · HTR brute <span class="text-muted fw-normal">(Kraken + TrOCR, ligne à ligne — parasite inclus)</span></div>
+            <pre id="transcriptionHtr" class="small" style="white-space:pre-wrap;background:#f6f8fa;padding:.5rem;border-radius:.375rem;"></pre>
+          </div>
+          <div class="mb-2">
+            <div class="fw-bold small">2 · Élagage <span class="text-muted fw-normal">(LLM — parasite retiré, fautes de l'élève conservées)</span></div>
+            <pre id="transcriptionElaguee" class="small" style="white-space:pre-wrap;background:#f6f8fa;padding:.5rem;border-radius:.375rem;"></pre>
+          </div>
+          <div class="mb-2" id="blocRepositionnement" style="display:none;">
+            <div class="fw-bold small">3 · Repositionnement <span class="text-muted fw-normal">(mots intercalés remis à leur place — flèche / caret détectée par VLM, déplacement déterministe)</span></div>
+            <pre id="transcriptionRepositionnee" class="small" style="white-space:pre-wrap;background:#eef6ff;padding:.5rem;border-radius:.375rem;"></pre>
+            <div id="repositionnementChips" class="small mt-1"></div>
+          </div>
+          <div class="mb-2">
+            <div class="fw-bold small">Référence · Texte attendu <span class="text-muted fw-normal">(grille DEPP)</span></div>
+            <pre id="texteAttendu" class="small" style="white-space:pre-wrap;background:#f6f8fa;padding:.5rem;border-radius:.375rem;"></pre>
           </div>
           <details class="mt-2">
             <summary class="small">Texte corrigé (LLM) — dictée reconstituée par le correcteur (le prompt contient le texte attendu : à lire avec précaution)</summary>
@@ -224,9 +231,36 @@
       "(exclu, en gris). « Code M » = modèle, « Code E » = expert, « Correction » " +
       "= forme attendue selon le modèle.";
 
-    // Textes
+    // Transcription à chaque étape du pipeline
+    document.getElementById("transcriptionHtr").textContent =
+      d.transcription_htr || "(aucune)";
     document.getElementById("transcriptionElaguee").textContent =
       d.transcription_elaguee || d.transcription_htr || "(aucune)";
+    var rep = d.repositionnements || [];
+    var aRep = rep.filter(function (r) { return r.applied; });
+    var bloc = document.getElementById("blocRepositionnement");
+    if (d.transcription_repositionnee) {
+      bloc.style.display = "";
+      document.getElementById("transcriptionRepositionnee").textContent =
+        d.transcription_repositionnee;
+      var chips = "";
+      if (aRep.length) {
+        aRep.forEach(function (r) {
+          chips += '<span class="badge text-bg-info me-1">« ' + esc(r.mot) +
+            ' » déplacé avant « ' + esc(r.cible) + ' »</span>';
+          if (r.direction) chips += '<span class="badge text-bg-light border me-1">' + esc(r.direction) + '</span>';
+        });
+      } else {
+        chips = '<span class="text-muted">aucun mot déplacé (transcription identique à l\'élaguée)</span>';
+      }
+      rep.filter(function (r) { return !r.applied; }).forEach(function (r) {
+        chips += '<span class="badge text-bg-light border text-muted me-1" title="' + esc(r.raison || "") + '">« ' +
+          esc(r.mot) + ' » non déplacé</span>';
+      });
+      document.getElementById("repositionnementChips").innerHTML = chips;
+    } else {
+      bloc.style.display = "none";
+    }
     document.getElementById("texteCorrige").textContent = d.texte_corrige || "(aucun)";
     document.getElementById("texteAttendu").textContent = d.reference_texte || "(aucun)";
     document.getElementById("refVote400").textContent = d.reference_vote400 || "(aucune)";
