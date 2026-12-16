@@ -112,6 +112,12 @@
   vérifié. Au passage : llm.lab servait l'API sous `/v1`, c'est désormais
   **`/api`** (405 sur `/v1`) — `.env.example` + docstring `vision.py` mis à
   jour, piège consigné section 10 — commit.
+- [2026-12-16] Page Copies : le visionneuse montre désormais la **transcription
+  HTR élaguée (LLM)** (texte de la dictée, parasite retiré, fautes conservées)
+  en regard du texte attendu de la grille ; le « texte corrigé (LLM) » (dont le
+  CER est 0 par construction — le prompt du correcteur contient le texte
+  attendu) est replié en détail. `copies_update_htr.py` stocke
+  `transcription_elaguee` dans l'export local ; re-rendu Quarto vérifié, push.
 ### En cours
 - (rien — la matrice, le codage HTR élagué et la page Copies sont complets)
 
@@ -206,7 +212,9 @@ evaluation_dictee_two_step/
     │   │                             (llm.lab : LLM_BASE_URL + LLM_API_KEY)
     │   └── copies_update_htr.py    ← re-code l'export LOCAL Copies (data_copies)
     │                                 avec un run HTR : code_modele/correction/
-    │                                 confiance/texte_corrige → run HTR, recalcule
+    │                                 confiance/texte_corrige → run HTR,
+    │                                 transcription_elaguee → run HTR (vue dans
+    │                                 le visionneuse), recalcule
     │                                 accord/effectifs, vide transcription_vlm ;
     │                                 --out <data_copies> --run <dossier run HTR>
     └── src/evaluation_dictee/

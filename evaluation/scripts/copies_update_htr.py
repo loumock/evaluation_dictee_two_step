@@ -11,6 +11,8 @@ images (les scans d'origine ne sont plus nécessaires) :
 - l'accord et les effectifs (``n_err_modele`` / ``n_accord`` / ``n_desaccord`` /
   ``n_exclus``) sont recalculés contre les codes experts (inchangés) ;
 - ``texte_corrige`` est remplacé par le texte corrigé du run HTR ;
+- ``transcription_elaguee`` est remplacé par la transcription HTR élaguée du
+  run HTR (le parasite retiré par l'LLM, fautes de l'élève conservées) ;
 - ``transcription_vlm`` est vidé (la transcription de référence est désormais
   la HTR, déjà présente dans ``transcription_htr``).
 
@@ -33,14 +35,18 @@ from pathlib import Path
 ERREURS_EXPERT = {"0", "3", "4", "5", "9"}
 
 
-def _charger_codes(dossier_run: Path) -> dict[str, dict]:
-    """Charge, par copie, le codage du run (``{copy_id: coding}``).
+def _charger_records(dossier_run: Path) -> dict[str, dict]:
+    """Charge, par copie, le record complet du run (``{copy_id: record}``).
+
+    Le record porte ``coding`` (les codes) et, depuis l'élagage,
+    ``transcription_elaguee`` (la HTR dont les parties parasites ont été
+    retirées par l'LLM, fautes de l'élève conservées).
 
     Args:
         dossier_run: dossier du run (ou dossier contenant ``runs/``).
 
     Returns:
-        ``copy_id -> record["coding"]``.
+        ``copy_id -> record`` (``{"coding": …, "transcription_elaguee": …, …}``).
 
     Raises:
         FileNotFoundError: si aucun ``*_predictions.jsonl``.
@@ -53,7 +59,8 @@ def _charger_codes(dossier_run: Path) -> dict[str, dict]:
     for ligne in fichiers[-1].read_text(encoding="utf-8").splitlines():
         if ligne:
             rec = json.loads(ligne)
-            out[rec["id"]] = rec.get("coding") or {}
+            rec["coding"] = rec.get("coding") or {}
+            out[rec["id"]] = rec
     return out
 
 
@@ -109,8 +116,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    codes_par_copie = _charger_codes(args.run)
-    print(f"[copies-htr] {len(codes_par_copie)} copies codées dans le run HTR")
+    records_par_copie = _charger_records(args.run)
+    print(f"[copies-htr] {len(records_par_copie)} copies codées dans le run HTR")
 
     copies_f = sorted(args.out.glob("copy_*.json"))
     if not copies_f:
@@ -121,10 +128,13 @@ def main(argv: list[str] | None = None) -> int:
     for f in copies_f:
         doc = json.loads(f.read_text(encoding="utf-8"))
         cid = doc["id"]
-        coding = codes_par_copie.get(cid)
-        if coding is None:
-            print(f"[copies-htr] avertissement : {cid} absente du run HTR, ignorée", file=sys.stderr)
+        rec = records_par_copie.get(cid)
+        if rec is None:
+            print(
+                f"[copies-htr] avertissement : {cid} absente du run HTR, ignorée", file=sys.stderr
+            )
             continue
+        coding = rec["coding"]
         codes = {c["id"]: c for c in coding.get("codes", [])}
         n_err_m, n_accord, n_desaccord, n_exclus = _recoder_items(doc.get("items", []), codes)
         doc["n_err_modele"] = n_err_m
@@ -132,6 +142,9 @@ def main(argv: list[str] | None = None) -> int:
         doc["n_desaccord"] = n_desaccord
         doc["n_exclus"] = n_exclus
         doc["texte_corrige"] = coding.get("texte_corrige") or ""
+        # Transcription HTR élaguée (parasite retiré par l'LLM, fautes
+        # conservées) — le visionneuse la montre à côté du texte attendu.
+        doc["transcription_elaguee"] = rec.get("transcription_elaguee") or ""
         doc["transcription_vlm"] = ""  # la référence est désormais la HTR
         f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         n_maj += 1
