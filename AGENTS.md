@@ -137,7 +137,6 @@
   peut être recréé à tout moment (le 2026-12-16 même, cf. entrée ci-dessus) —
   la restauration est désormais une commande au lieu d'une reconstruction
   complète de ~1 h — commit.
-### En cours
 - [2026-12-16] **Pipeline HTR en deux étapes + transcriptions à chaque étape
   sur le site** (demande utilisateur). Étape 2 = **repositionnement des mots
   intercalés** : le VLM détecte la flèche / le caret (signal visuel, invisible
@@ -147,12 +146,17 @@
   `models/reposition.py` (`repositionner_mots_intercales`) +
   `scripts/repositionnement.py` (post-traitement de l'export, n'appelle que le
   VLM sur les mots isolés, écrit `transcription_repositionnee` +
-  `repositionnements` dans chaque `copy_*.json`). Cas cible `0014` « Héronon »
-  validé : déplacé juste avant « leurs » (emplacement du « retrouvé » manquant).
-  Le visionneuse (`_vueur_copies.html`) affiche désormais les transcriptions à
-  **chaque étape** : 1·HTR brute → 2·Élagage → 3·Repositionnement (chips des
-  mots déplacés) → Référence·Texte attendu. En cours : repositionnement des
-  40 copies (appels VLM) + re-rendu.
+  `repositionnements` dans chaque `copy_*.json`). Le visionneuse
+  (`_vueur_copies.html`) affiche les transcriptions à **chaque étape** :
+  1·HTR brute → 2·Élagage → 3·Repositionnement (chips des mots déplacés) →
+  Référence·Texte attendu. 40 copies traitées : **1 mot déplacé** (0014
+  « Héronon » → juste avant « leurs », emplacement du « retrouvé » manquant) —
+  règle précise mais faible rappel sur cet échantillon (une seule copie a une
+  flèche/caret visible). Codage officiel inchangé (porte encore sur l'élaguée) ;
+  le repositionnement est une étape visible/validable, à brancher sur le codage
+  une fois validé. Export re-sauvegardé S3 (81 fichiers) — commit `b31cb86`.
+### En cours
+- (rien)
 
 ### Discuté / À faire
 - [2026-12-16] **Repositionnement des mots intercalés — conclusion de
