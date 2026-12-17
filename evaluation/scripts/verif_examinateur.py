@@ -18,16 +18,28 @@ Usage (depuis ``evaluation/`` ; llm.lab : ``LLM_BASE_URL`` + ``LLM_API_KEY``) :
         --copies ../website/data_copies \
         --out /tmp/opencode/verif_examinateur --concurrency 4
 
+Sans LLM, à partir des métriques d'un run existant (export pour le site) :
+
+    uv run python scripts/verif_examinateur.py \
+        --metrics <out>/runs/verif_examinateur_metrics.json \
+        --export-website ../website/data
+
 Sortie (dans ``<out>/runs/``) :
     - ``verif_examinateur_predictions.jsonl`` — 1 ligne/copie : transcription de
       référence, codes LLM, codes experts, accord item par item ;
     - ``verif_examinateur_metrics.json`` — agrégats (accord exact + binaire,
       kappa, matrice de confusion, accord par item).
+
+Export ``--export-website <dossier>`` : écrit ``verif_examinateur.json`` dans
+le dossier (``website/data/``) — **métriques seules, aucune donnée d'élève**,
+rechargé au rendu par la section « Fidélité du correcteur » de la page
+« Codage » du site.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import sys
 import time
@@ -94,15 +106,50 @@ def _confusion(pairs: list[tuple[str, str]]) -> list[list[int]]:
     return mat
 
 
+def exporter_site(metrics: dict, dossier: Path) -> Path:
+    """Écrit l'agrégat « site » (métriques seules, aucune donnée d'élève).
+
+    Le JSON slim ``verif_examinateur.json`` est versionné avec le site
+    (``website/data/``) et **rechargé au rendu** par la section « Fidélité
+    du correcteur » de la page « Codage » : seules les métriques y figurent
+    (aucune transcription, aucun code par copie — les microdonnées restent
+    sur S3, jamais en Git).
+
+    Args:
+        metrics: agrégats complets du run (contenu de
+            ``verif_examinateur_metrics.json``).
+        dossier: dossier de destination (typiquement ``website/data``).
+
+    Returns:
+        Le chemin du fichier ``verif_examinateur.json`` écrit.
+    """
+    dossier.mkdir(parents=True, exist_ok=True)
+    slim = {
+        "model": metrics.get("model"),
+        "n_copies": metrics.get("n_copies"),
+        "n_items": metrics.get("n_items"),
+        "accord_exact": metrics.get("accord_exact"),
+        "accord_binaire": metrics.get("accord_binaire"),
+        "kappa_exact": metrics.get("kappa_exact"),
+        "kappa_binaire": metrics.get("kappa_binaire"),
+        "confusion_expert_x_llm": metrics.get("confusion_expert_x_llm"),
+        "per_item": metrics.get("per_item", []),
+        "genere_le": datetime.date.today().isoformat(),
+    }
+    chemin = dossier / f"{RUN_NAME}.json"
+    chemin.write_text(json.dumps(slim, ensure_ascii=False, indent=2), encoding="utf-8")
+    return chemin
+
+
 def main(argv: list[str] | None = None) -> int:
     """Point d'entrée : compare le codage LLM (référence) au codage expert."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--copies",
-        required=True,
         type=Path,
+        default=None,
         help="Dossier de l'export local (data_copies) : transcription de "
-        "référence + codes experts.",
+        "référence + codes experts. (indispensable sans --metrics)",
     )
     parser.add_argument(
         "--ref-field",
@@ -111,9 +158,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--out",
-        required=True,
         type=Path,
-        help="Dossier de travail de sortie (les sorties vont dans <out>/runs/).",
+        default=None,
+        help="Dossier de travail de sortie (les sorties vont dans <out>/runs/). "
+        "(indispensable sans --metrics)",
     )
     parser.add_argument(
         "--grille",
@@ -138,7 +186,32 @@ def main(argv: list[str] | None = None) -> int:
         default=0,
         help="Ne traiter que les N premières copies (0 = toutes) — test rapide.",
     )
+    parser.add_argument(
+        "--metrics",
+        type=Path,
+        default=None,
+        metavar="CHEMIN",
+        help="Métriques d'un run existant (verif_examinateur_metrics.json) : "
+        "aucun appel LLM ; sert l'export site avec --export-website.",
+    )
+    parser.add_argument(
+        "--export-website",
+        type=Path,
+        default=None,
+        metavar="DOSSIER",
+        help="Écrire l'agrégat « site » (verif_examinateur.json, métriques "
+        "seules) dans ce dossier (typiquement ../website/data).",
+    )
     args = parser.parse_args(argv)
+
+    if args.metrics is not None:
+        metrics = json.loads(args.metrics.read_text(encoding="utf-8"))
+        if args.export_website is not None:
+            chemin = exporter_site(metrics, args.export_website)
+            print(f"[verif-exam] agrégat site écrit : {chemin}")
+        return 0
+    if args.copies is None or args.out is None:
+        parser.error("--copies et --out sont indispensables sans --metrics")
 
     grid = normalize_grid(json.loads(args.grille.read_text(encoding="utf-8")))
     grid["scheme"] = "complete"  # barème DEPP complet, comme les experts.
@@ -267,6 +340,9 @@ def main(argv: list[str] | None = None) -> int:
         f"[verif-exam] accord binaire = {metrics['accord_binaire']} | "
         f"kappa binaire = {metrics['kappa_binaire']}"
     )
+    if args.export_website is not None:
+        chemin = exporter_site(metrics, args.export_website)
+        print(f"[verif-exam] agrégat site écrit : {chemin}")
     return 0
 
 

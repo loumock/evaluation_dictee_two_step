@@ -184,6 +184,20 @@
   Toutes les données sauvegardées S3 (`s3://projet-production-ecrits-depp/
   verif_examinateur/` : `predictions.jsonl` + `metrics.json`, données d'élève —
   jamais en Git).
+- [2026-12-17] **Analyse de fidélité du correcteur publiée sur le site**
+  (demande utilisateur) : nouvelle section « Fidélité du correcteur — test
+  sans bruit HTR » de la page Codage, en deux parties : (1) tableau comparant
+  le run réel (HTR élaguée) à la vérification sur transcription de référence
+  (accord exact 82,7 % / kappa 0,596, binaire 88,9 % / 0,708 vs 60,2 % /
+  0,305 du run réel) ; (2) matrice de confusion expert × correcteur (barème
+  complet 1/3/4/5/9/0) en heatmap + tableau par code (accord exact +
+  principales confusions). Export **reproductible sans LLM** :
+  `verif_examinateur.py --metrics <run>/runs/…_metrics.json
+  --export-website ../website/data` écrit `website/data/verif_examinateur.json`
+  (métriques seules, **aucune donnée d'élève** — microdonnées restent S3) ;
+  `charger_verif()` ajouté à `_analyse.py` (rechargé au rendu, page rendable
+  avec « — » si absent). Rendu Quarto vérifié (heatmap + 2 tableaux + 3
+  callouts), `website/data/README.md` à jour — commit.
 ### En cours
 - (rien)
 
@@ -340,9 +354,14 @@ evaluation_dictee_two_step/
     │   └── verif_examinateur.py    ← vérifie la fidélité du LLM correcteur sur la
     │                                 transcription de référence (reference_vote400,
     │                                 sans bruit HTR) : codes LLM vs codes experts
-    │                                 (accord exact/bin, kappa, confusion) ; run +
-    │                                 agrégats sauvegardés S3 (données élève, jamais
-    │                                 Git) ; --copies <data_copies> --out <dossier>
+    │                                 (accord exact/bin, kappa, confusion) ;
+    │                                 --metrics <…_metrics.json> (sans LLM) +
+    │                                 --export-website <dossier> : écrit l'agrégat
+    │                                 « site » verif_examinateur.json (métriques
+    │                                 seules, aucune donnée d'élève) pour la page
+    │                                 Codage ; run + microdonnées sauvegardés S3
+    │                                 (données élève, jamais Git) ; --copies
+    │                                 <data_copies> --out <dossier>
     └── src/evaluation_dictee/
         ├── cli.py             ← point d'entrée `evaluation-dictee` (argparse + interactif)
         ├── config.py          ← RunConfig + résolveur (CLI > YAML > défauts) + approche déduite

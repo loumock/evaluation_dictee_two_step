@@ -1,0 +1,570 @@
+{
+  "model": "qwen3-8-27b",
+  "n_copies": 40,
+  "n_items": 3320,
+  "accord_exact": 0.8271,
+  "accord_binaire": 0.8886,
+  "kappa_exact": 0.5955,
+  "kappa_binaire": 0.7084,
+  "confusion_expert_x_llm": {
+    "labels": [
+      "1",
+      "3",
+      "4",
+      "5",
+      "9",
+      "0"
+    ],
+    "matrix": [
+      [
+        2281,
+        56,
+        32,
+        1,
+        49,
+        64
+      ],
+      [
+        58,
+        41,
+        11,
+        0,
+        2,
+        4
+      ],
+      [
+        82,
+        41,
+        315,
+        3,
+        2,
+        9
+      ],
+      [
+        4,
+        12,
+        18,
+        6,
+        0,
+        0
+      ],
+      [
+        17,
+        22,
+        8,
+        12,
+        8,
+        36
+      ],
+      [
+        7,
+        0,
+        3,
+        0,
+        21,
+        95
+      ]
+    ]
+  },
+  "per_item": [
+    {
+      "id": "E5FFO154010101",
+      "n": 40,
+      "accord_exact": 0.95,
+      "accord_binaire": 0.975
+    },
+    {
+      "id": "E5FFO154010102",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.875
+    },
+    {
+      "id": "E5FFO154010103",
+      "n": 40,
+      "accord_exact": 0.975,
+      "accord_binaire": 0.975
+    },
+    {
+      "id": "E5FFO154010104",
+      "n": 40,
+      "accord_exact": 0.825,
+      "accord_binaire": 0.85
+    },
+    {
+      "id": "E5FFO154010105",
+      "n": 40,
+      "accord_exact": 0.95,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010106",
+      "n": 40,
+      "accord_exact": 1.0,
+      "accord_binaire": 1.0
+    },
+    {
+      "id": "E5FFO154010107",
+      "n": 40,
+      "accord_exact": 0.95,
+      "accord_binaire": 0.975
+    },
+    {
+      "id": "E5FFO154010108",
+      "n": 40,
+      "accord_exact": 0.9,
+      "accord_binaire": 0.9
+    },
+    {
+      "id": "E5FFO154010109",
+      "n": 40,
+      "accord_exact": 0.675,
+      "accord_binaire": 0.85
+    },
+    {
+      "id": "E5FFO154010110",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.9
+    },
+    {
+      "id": "E5FFO154010111",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010112",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010113",
+      "n": 40,
+      "accord_exact": 0.825,
+      "accord_binaire": 0.85
+    },
+    {
+      "id": "E5FFO154010114",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.975
+    },
+    {
+      "id": "E5FFO154010115",
+      "n": 40,
+      "accord_exact": 0.775,
+      "accord_binaire": 0.9
+    },
+    {
+      "id": "E5FFO154010116",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.85
+    },
+    {
+      "id": "E5FFO154010117",
+      "n": 40,
+      "accord_exact": 0.825,
+      "accord_binaire": 0.825
+    },
+    {
+      "id": "E5FFO154010118",
+      "n": 40,
+      "accord_exact": 0.8,
+      "accord_binaire": 0.9
+    },
+    {
+      "id": "E5FFO154010119",
+      "n": 40,
+      "accord_exact": 1.0,
+      "accord_binaire": 1.0
+    },
+    {
+      "id": "E5FFO154010120",
+      "n": 40,
+      "accord_exact": 0.875,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010121",
+      "n": 40,
+      "accord_exact": 0.9,
+      "accord_binaire": 0.9
+    },
+    {
+      "id": "E5FFO154010122",
+      "n": 40,
+      "accord_exact": 0.675,
+      "accord_binaire": 0.75
+    },
+    {
+      "id": "E5FFO154010123",
+      "n": 40,
+      "accord_exact": 0.9,
+      "accord_binaire": 0.9
+    },
+    {
+      "id": "E5FFO154010124",
+      "n": 40,
+      "accord_exact": 0.9,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010125",
+      "n": 40,
+      "accord_exact": 0.9,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010126",
+      "n": 40,
+      "accord_exact": 0.875,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010127",
+      "n": 40,
+      "accord_exact": 0.65,
+      "accord_binaire": 0.75
+    },
+    {
+      "id": "E5FFO154010128",
+      "n": 40,
+      "accord_exact": 0.725,
+      "accord_binaire": 0.825
+    },
+    {
+      "id": "E5FFO154010129",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010130",
+      "n": 40,
+      "accord_exact": 0.975,
+      "accord_binaire": 0.975
+    },
+    {
+      "id": "E5FFO154010131",
+      "n": 40,
+      "accord_exact": 0.975,
+      "accord_binaire": 0.975
+    },
+    {
+      "id": "E5FFO154010132",
+      "n": 40,
+      "accord_exact": 0.875,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010133",
+      "n": 40,
+      "accord_exact": 0.325,
+      "accord_binaire": 0.6
+    },
+    {
+      "id": "E5FFO154010134",
+      "n": 40,
+      "accord_exact": 0.575,
+      "accord_binaire": 0.725
+    },
+    {
+      "id": "E5FFO154010135",
+      "n": 40,
+      "accord_exact": 0.575,
+      "accord_binaire": 0.75
+    },
+    {
+      "id": "E5FFO154010136",
+      "n": 40,
+      "accord_exact": 0.65,
+      "accord_binaire": 0.875
+    },
+    {
+      "id": "E5FFO154010137",
+      "n": 40,
+      "accord_exact": 1.0,
+      "accord_binaire": 1.0
+    },
+    {
+      "id": "E5FFO154010138",
+      "n": 40,
+      "accord_exact": 0.725,
+      "accord_binaire": 0.75
+    },
+    {
+      "id": "E5FFO154010139",
+      "n": 40,
+      "accord_exact": 0.675,
+      "accord_binaire": 0.825
+    },
+    {
+      "id": "E5FFO154010140",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.85
+    },
+    {
+      "id": "E5FFO154010141",
+      "n": 40,
+      "accord_exact": 0.7,
+      "accord_binaire": 0.75
+    },
+    {
+      "id": "E5FFO154010142",
+      "n": 40,
+      "accord_exact": 0.8,
+      "accord_binaire": 0.8
+    },
+    {
+      "id": "E5FFO154010143",
+      "n": 40,
+      "accord_exact": 0.825,
+      "accord_binaire": 0.85
+    },
+    {
+      "id": "E5FFO154010144",
+      "n": 40,
+      "accord_exact": 0.875,
+      "accord_binaire": 0.875
+    },
+    {
+      "id": "E5FFO154010145",
+      "n": 40,
+      "accord_exact": 0.65,
+      "accord_binaire": 0.875
+    },
+    {
+      "id": "E5FFO154010146",
+      "n": 40,
+      "accord_exact": 0.8,
+      "accord_binaire": 0.85
+    },
+    {
+      "id": "E5FFO154010147",
+      "n": 40,
+      "accord_exact": 0.825,
+      "accord_binaire": 0.825
+    },
+    {
+      "id": "E5FFO154010148",
+      "n": 40,
+      "accord_exact": 0.775,
+      "accord_binaire": 0.85
+    },
+    {
+      "id": "E5FFO154010149",
+      "n": 40,
+      "accord_exact": 0.875,
+      "accord_binaire": 0.875
+    },
+    {
+      "id": "E5FFO154010150",
+      "n": 40,
+      "accord_exact": 1.0,
+      "accord_binaire": 1.0
+    },
+    {
+      "id": "E5FFO154010151",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010152",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010153",
+      "n": 40,
+      "accord_exact": 0.75,
+      "accord_binaire": 0.8
+    },
+    {
+      "id": "E5FFO154010154",
+      "n": 40,
+      "accord_exact": 0.9,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010155",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010156",
+      "n": 40,
+      "accord_exact": 0.95,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010157",
+      "n": 40,
+      "accord_exact": 0.65,
+      "accord_binaire": 0.8
+    },
+    {
+      "id": "E5FFO154010158",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.875
+    },
+    {
+      "id": "E5FFO154010159",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.875
+    },
+    {
+      "id": "E5FFO154010160",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010161",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010162",
+      "n": 40,
+      "accord_exact": 0.825,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010163",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.9
+    },
+    {
+      "id": "E5FFO154010164",
+      "n": 40,
+      "accord_exact": 0.775,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010165",
+      "n": 40,
+      "accord_exact": 0.65,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010166",
+      "n": 40,
+      "accord_exact": 0.85,
+      "accord_binaire": 0.9
+    },
+    {
+      "id": "E5FFO154010167",
+      "n": 40,
+      "accord_exact": 0.525,
+      "accord_binaire": 0.775
+    },
+    {
+      "id": "E5FFO154010168",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.975
+    },
+    {
+      "id": "E5FFO154010169",
+      "n": 40,
+      "accord_exact": 0.9,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010170",
+      "n": 40,
+      "accord_exact": 0.575,
+      "accord_binaire": 0.825
+    },
+    {
+      "id": "E5FFO154010171",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010172",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010173",
+      "n": 40,
+      "accord_exact": 0.475,
+      "accord_binaire": 0.625
+    },
+    {
+      "id": "E5FFO154010174",
+      "n": 40,
+      "accord_exact": 0.625,
+      "accord_binaire": 0.7
+    },
+    {
+      "id": "E5FFO154010175",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010176",
+      "n": 40,
+      "accord_exact": 0.95,
+      "accord_binaire": 0.975
+    },
+    {
+      "id": "E5FFO154010177",
+      "n": 40,
+      "accord_exact": 1.0,
+      "accord_binaire": 1.0
+    },
+    {
+      "id": "E5FFO154010178",
+      "n": 40,
+      "accord_exact": 0.925,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010179",
+      "n": 40,
+      "accord_exact": 0.825,
+      "accord_binaire": 0.875
+    },
+    {
+      "id": "E5FFO154010180",
+      "n": 40,
+      "accord_exact": 0.825,
+      "accord_binaire": 0.95
+    },
+    {
+      "id": "E5FFO154010181",
+      "n": 40,
+      "accord_exact": 0.9,
+      "accord_binaire": 0.925
+    },
+    {
+      "id": "E5FFO154010182",
+      "n": 40,
+      "accord_exact": 0.675,
+      "accord_binaire": 0.85
+    },
+    {
+      "id": "E5FFO154010183",
+      "n": 40,
+      "accord_exact": 0.95,
+      "accord_binaire": 0.95
+    }
+  ],
+  "genere_le": "2026-12-17"
+}

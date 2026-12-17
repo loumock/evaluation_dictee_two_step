@@ -25,6 +25,7 @@ seulement, aucune donnée d'élève.
 | `per_item.csv` | Une ligne par (run, item) : prévalences expert/modèle, accord + IC, kappa + IC, sur-correction/sur-détection, biais net, confiance moyenne |
 | `per_copy_coding.csv` | Une ligne par (run, copie) : nb d'erreurs expert/modèle, accord, CER/WER du texte corrigé |
 | `referral_curve.csv` | Courbe de renvoi humain par run (seuil → taux de renvoi, erreur résiduelle) |
+| `verif_examinateur.json` | Vérification de la fidélité du correcteur sur la **transcription de référence** (sans bruit HTR) : accord exact/binaire + kappa, confusion expert × LLM (barème complet 1/3/4/5/9/0), accord par item |
 
 Provenance : runs de mode `correction` (config
 `evaluation/configs/correction_dictee2015.yaml`), codes experts
@@ -36,6 +37,10 @@ Provenance : runs de mode `correction` (config
 uv run python scripts/coding_metrics.py --base <dossier de travail> \
     --experts s3://projet-production-ecrits-depp/resultat_dictee_2015.csv \
     --out ../website/data
+
+# vérification de fidélité du correcteur (transcription de référence) :
+uv run python scripts/verif_examinateur.py --metrics <dossier de \
+    travail>/runs/verif_examinateur_metrics.json --export-website ../website/data
 ```
 
 ## Copies (page « Copies ») — hors `website/data/`

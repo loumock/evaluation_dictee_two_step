@@ -197,6 +197,48 @@ def charger_codage() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
     return _CODAGE_CACHE
 
 
+_VERIF_CACHE: dict | None = None
+
+
+def charger_verif() -> dict:
+    """Charge l'agrégat « vérification de fidélité du correcteur ».
+
+    Fichier (exporté par ``evaluation/scripts/verif_examinateur.py
+    --export-website website/data``) : ``verif_examinateur.json`` — codes du
+    LLM correcteur sur la **transcription de référence** (sans bruit HTR)
+    comparés aux codes experts : accord exact/binaire, kappa, matrice de
+    confusion, accord par item. Agrégats seulement, aucune donnée d'élève
+    (les microdonnées restent sur S3).
+
+    Comme :func:`charger_codage`, le résultat est mis en cache et une
+    défaillance (fichier absent, illisible) laisse la page rendable avec des
+    « — ».
+
+    Returns:
+        Le dictionnaire d'agrégats ; ``{}`` si le fichier est absent
+        (incident ajouté à :data:`NOTES`).
+    """
+    global _VERIF_CACHE
+    if _VERIF_CACHE is not None:
+        return _VERIF_CACHE
+    resultat: dict = {}
+    chemin = DATA / "verif_examinateur.json"
+    if not chemin.exists():
+        NOTES.append(
+            "Le fichier ``verif_examinateur.json`` est absent de ``website/data/`` : "
+            "la section « Fidélité du correcteur (test sans bruit HTR) » est vide."
+        )
+    else:
+        try:
+            import json
+
+            resultat = json.loads(chemin.read_text(encoding="utf-8"))
+        except Exception as exc:
+            NOTES.append(f"Lecture de ``verif_examinateur.json`` impossible : {exc}")
+    _VERIF_CACHE = resultat
+    return resultat
+
+
 def triple(c: dict, cle: str) -> tuple:
     """(moyenne, borne basse, borne haute) d'une métrique d'un run.
 

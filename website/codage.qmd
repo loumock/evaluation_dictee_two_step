@@ -722,6 +722,154 @@ accents et à la ponctuation ; « normalisé » ne l'est pas (minuscules,
 sans accents ni ponctuation). C'est la garantie que le correcteur ne
 « corrige » pas au-delà des fautes réelles de l'élève.
 
+## Fidélité du correcteur — test sans bruit HTR
+
+**La question** : l'accord du run réel (synthèse en tête de page) est-il
+limité par le **raisonnement de codage** du LLM, ou par le **bruit de la
+transcription HTR** ? Pour isoler la compétence de codage, on donne au
+**même correcteur** la **transcription de référence** de chaque copie —
+lecture fidèle du travail réel de l'élève, **sans bruit HTR**, c'est-à-dire
+ce que verrait un examinateur humain — et on compare ses codes aux
+**codes experts**, sur la même grille complète (1/3/4/5/9/0). La
+transcription de référence est un vote majoritaire (niveau mot) de trois
+VLM : c'est la meilleure lecture disponible du travail réel.
+
+```{python}
+#| echo: false
+import sys
+
+sys.path.insert(0, ".")
+import _analyse as A
+from IPython.display import HTML, display
+
+VERIF = A.charger_verif()
+if not VERIF or not CODAGE:
+    display(HTML(A.callout_html(
+        "warning", "Vérification de fidélité non exportée",
+        "Les agrégats de la vérification du correcteur sur la transcription "
+        "de référence ne sont pas encore dans website/data/ "
+        "(verif_examinateur.json). Export : « uv run python "
+        "scripts/verif_examinateur.py --metrics <dossier de "
+        "travail>/runs/verif_examinateur_metrics.json --export-website "
+        "../website/data », puis un nouveau rendu du site.",
+    )))
+else:
+    run0 = RUNS[0]
+    c = CODAGE[run0]
+    lignes = [
+        [
+            "**Accord exact** (barème complet 1/3/4/5/9/0)",
+            "—",
+            f"{A.pct(VERIF.get('accord_exact'))} — kappa {A.num(VERIF.get('kappa_exact'))}",
+        ],
+        [
+            "**Accord binaire** (erreur ⟺ code ≠ « 1 »)",
+            A.pct_ic(*A.triple(c, "accord_brut")),
+            A.pct(VERIF.get("accord_binaire")),
+        ],
+        [
+            "**Kappa binaire**",
+            A.ic(*A.triple(c, "kappa")),
+            A.num(VERIF.get("kappa_binaire")),
+        ],
+    ]
+    display(HTML(A.table_html(
+        ["Métrique", A.libelle_run(run0) + " — réel", "Même correcteur, transcription de référence"],
+        lignes,
+        "Même correcteur, même grille : seule la transcription change — l'HTR "
+        "élaguée du run réel contre la transcription de référence (sans bruit "
+        "HTR). Le run réel n'exporte pas l'accord exact sur le barème complet "
+        "(ses métriques sont en lecture binaire 1/9/0). Pas d'IC sur la "
+        "référence : les agrégats du test portent sur "
+        f"{VERIF.get('n_items', 0):,} items jugés sur {VERIF.get('n_copies', 0)} copies.",
+    )))
+```
+
+::: {.callout-note}
+**Comment lire l'écart** : la différence entre les deux colonnes mesure
+l'**apport du bruit HTR** sur la qualité du codage. Ce que le correcteur
+se trompe encore sur une transcription propre est le **bruit propre du
+correcteur** — la part que le modèle et le prompt peuvent encore améliorer.
+:::
+
+### Matrice de confusion expert × correcteur (sans bruit HTR)
+
+```{python}
+#| echo: false
+if VERIF:
+    conf = VERIF.get("confusion_expert_x_llm") or {}
+    labels = conf.get("labels", [])
+    mat = conf.get("matrix", [])
+    if labels and mat:
+        import numpy as np
+        import matplotlib.pyplot as plt
+
+        mat_np = np.asarray(mat, dtype=float)
+        parts = mat_np / mat_np.sum(axis=1, keepdims=True)
+        fig, ax = plt.subplots(figsize=(6.8, 5.8))
+        ax.imshow(parts, cmap="Blues", vmin=0.0, vmax=0.6)
+        for i in range(len(labels)):
+            for j in range(len(labels)):
+                n = int(mat_np[i, j])
+                if n:
+                    couleur = "white" if parts[i, j] > 0.35 else "#333333"
+                    ax.text(j, i, f"{n:,}", ha="center", va="center",
+                            fontsize=8, color=couleur)
+        NOMS = {"1": "correct", "3": "lexicale", "4": "grammaticale",
+                "5": "les deux", "9": "autre erreur", "0": "absent"}
+        etiq = [f"{l} — {NOMS[l]}" if l in NOMS else l for l in labels]
+        ax.set_xticks(range(len(labels)), etiq, fontsize=8, rotation=30, ha="right")
+        ax.set_yticks(range(len(labels)), etiq, fontsize=8)
+        ax.set_xlabel("Code du correcteur (LLM)")
+        ax.set_ylabel("Code expert")
+        ax.set_title(
+            "Confusion expert × correcteur — sans bruit HTR\n"
+            f"({VERIF.get('n_copies', '?')} copies, {VERIF.get('n_items', '?'):,} items ; "
+            "intensité = part de la ligne)"
+        )
+        fig.tight_layout()
+
+        lignes = []
+        for i, lab in enumerate(labels):
+            t = int(mat_np[i].sum())
+            ok = int(mat_np[i, i])
+            hors = sorted(
+                ((int(mat_np[i, j]), labels[j])
+                 for j in range(len(labels)) if j != i and mat_np[i, j]),
+                reverse=True,
+            )
+            hors_txt = " ; ".join(f"→ {j} ({n})" for n, j in hors[:2]) if hors else "—"
+            lignes.append(
+                [f"**{lab}** — {NOMS.get(lab, '')}", f"{t:,}",
+                 f"{100.0 * ok / t:.0f} %", hors_txt]
+            )
+        display(HTML(A.table_html(
+            ["Code expert", "Items", "Accord exact", "Principales confusions (effectifs)"],
+            lignes,
+            "Part de chaque code expert que le correcteur retrouve exactement, "
+            "et ses deux principales confusions hors diagonale. Codes : 1 "
+            "correct, 3 lexicale, 4 grammaticale, 5 les deux, 9 autre "
+            "erreur, 0 absent.",
+        )))
+```
+
+::: {.callout-note}
+**Ce que montre la matrice** (chiffres du tableau ci-dessus) : le correcteur
+retrouve bien les mots **corrects** et les mots **absents**, se dégrade sur
+les fautes **grammaticales** et surtout **lexicales**, et confond
+systématiquement le code **« 9 »** (autre erreur) avec l'absent ou la faute
+lexicale. Deux biais dominent : la **sur-détection** (un mot correct
+sanctionné : expert 1 → 9/0) et la **sous-détection** des fautes
+grammaticales (expert 4 → 1).
+:::
+
+::: {.callout-tip}
+**Données** : seules les métriques sont versionnées ici. Les microdonnées
+(transcription de référence, codes par copie) restent sur le SSP Cloud
+(`s3://projet-production-ecrits-depp/verif_examinateur/`) — jamais en Git,
+jamais sur le site public.
+:::
+
 ## Limites
 
 - **Périmètre** : les runs de la page partagent le même échantillon de
